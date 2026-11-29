@@ -47,6 +47,8 @@ import {
   type SubtitleStyle,
 } from '@/lib/subtitle-prefs';
 import { cueAtTime, type SubtitleCue } from '@/lib/subtitles';
+import { applyPlayerOrientation, releasePlayerOrientation } from '@/lib/orientation';
+import { loadProfile } from '@/lib/profile';
 
 type GestureHint = {
   label: string;
@@ -373,6 +375,14 @@ export default function PlayerScreen() {
     });
   }, [player]);
 
+  // ---- Onboarding preference: default orientation while the player is open ----
+  useEffect(() => {
+    void loadProfile().then((profile) => applyPlayerOrientation(profile.orientation));
+    return () => {
+      void releasePlayerOrientation();
+    };
+  }, []);
+
   // ---- Background audio / now playing (not for private-folder items) ----
   useEffect(() => {
     player.staysActiveInBackground = !isPrivate;
@@ -463,7 +473,9 @@ export default function PlayerScreen() {
             // Private titles never appear in the library's Recents.
             void recordRecentPlayback({ id: assetId, title });
           }
-          const loadedSubs = await loadSubtitleSelection(assetId);
+          // Onboarding preference: auto-show a previously loaded subtitle file.
+          const { subtitlesOn } = await loadProfile();
+          const loadedSubs = subtitlesOn ? await loadSubtitleSelection(assetId) : null;
           if (!cancelled && loadedSubs) {
             setCues(loadedSubs.cues);
             setSubtitleName(loadedSubs.selection.name);
@@ -501,13 +513,16 @@ export default function PlayerScreen() {
           setResumeNotice(null);
           const id = assetIdRef.current;
           if (id) {
-            void getResumePosition(id, length).then((resumeAt) => {
-              if (resumeAt != null) {
-                player.currentTime = resumeAt;
-                setResumeNotice(`Resumed at ${formatDuration(resumeAt)}`);
-                setTimeout(() => setResumeNotice(null), 2200);
-              }
-            });
+            // Onboarding preference: resume where you left off (on by default).
+            void loadProfile()
+              .then((profile) => (profile.resumeOn ? getResumePosition(id, length) : null))
+              .then((resumeAt) => {
+                if (resumeAt != null) {
+                  player.currentTime = resumeAt;
+                  setResumeNotice(`Resumed at ${formatDuration(resumeAt)}`);
+                  setTimeout(() => setResumeNotice(null), 2200);
+                }
+              });
           }
         }
       } else if (next === 'error') {

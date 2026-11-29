@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { requestPermissionsAsync } from 'expo-media-library';
@@ -37,6 +37,13 @@ import {
   type RecentItem,
 } from '@/lib/resume-position';
 import { getKnownSizes, measureSizes } from '@/lib/thumbnails';
+import {
+  DEFAULT_PROFILE,
+  WATCH_KINDS,
+  greetingFor,
+  loadProfile,
+  type UserProfile,
+} from '@/lib/profile';
 import { useIapContext } from '@/providers/iap-provider';
 import { useColorSchemeName, useColors, useThemedStyles } from '@/theme';
 
@@ -52,7 +59,29 @@ function qaVideoId(title: string): string {
 type PermissionState = 'loading' | 'denied' | 'granted' | 'unsupported';
 type Tab = 'library' | 'folders' | 'recents';
 
+/** First launch goes to onboarding; afterwards straight to the library. */
 export default function HomeScreen() {
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  useEffect(() => {
+    void loadProfile().then(setProfile);
+  }, []);
+  if (!profile) {
+    return null;
+  }
+  if (profile.completedAt === 0) {
+    return <Redirect href="/onboarding" />;
+  }
+  return <LibraryScreen initialProfile={profile} />;
+}
+
+function watchLine(profile: UserProfile): string {
+  const first = WATCH_KINDS.find((kind) => kind.id === profile.watches[0]);
+  return first
+    ? `Ready for some ${first.label.toLowerCase()}? Your private video vault, locked by Face ID, plus an ad-free offline player.`
+    : 'Your private video vault, locked by Face ID — plus an ad-free offline player.';
+}
+
+function LibraryScreen({ initialProfile }: { initialProfile: UserProfile }) {
   const router = useRouter();
   const { isPro } = useIapContext();
   const scheme = useColorSchemeName();
@@ -77,6 +106,12 @@ export default function HomeScreen() {
   const [resume, setResume] = useState<Record<string, number>>({});
   const [sizes, setSizes] = useState<Record<string, number>>({});
   const [measuring, setMeasuring] = useState(false);
+  const [profile, setProfile] = useState<UserProfile>(initialProfile ?? DEFAULT_PROFILE);
+  useFocusEffect(
+    useCallback(() => {
+      void loadProfile().then(setProfile);
+    }, [])
+  );
   const sortRef = useRef<SortOrder>(DEFAULT_SORT);
   if (sort) {
     sortRef.current = sort;
@@ -284,6 +319,7 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']} testID="library-screen">
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <View style={styles.header}>
+        <Text style={styles.greeting} testID="library-greeting">{greetingFor(profile.name)}</Text>
         <View style={styles.headerRow}>
           <Text style={styles.title} testID="library-title">Playsz</Text>
           <View style={styles.headerActions}>
@@ -295,12 +331,10 @@ export default function HomeScreen() {
             </Pressable>
           </View>
         </View>
-        <Text style={styles.subtitle}>
-          Your private video vault, locked by Face ID — plus an ad-free offline player.
-        </Text>
+        <Text style={styles.subtitle}>{watchLine(profile)}</Text>
         <Pressable
           testID="home-open-vault"
-          style={styles.vaultCard}
+          style={[styles.vaultCard, !profile.vaultInterest && styles.vaultCardQuiet]}
           onPress={() => router.push('/private-folder')}
           accessibilityRole="button"
           accessibilityLabel="Open your private vault, locked by Face ID"
@@ -615,6 +649,15 @@ const createStyles = (c: ThemeColors) =>
       color: c.accentDim,
       fontWeight: '800',
       fontSize: 12,
+    },
+    greeting: {
+      color: c.accent,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    vaultCardQuiet: {
+      backgroundColor: c.surface,
+      borderColor: c.border,
     },
     title: {
       color: c.text,

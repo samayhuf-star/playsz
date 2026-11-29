@@ -1,0 +1,44 @@
+appId: com.samayvashsht.playsz
+name: First-launch onboarding (9 screens) then full-screen paywall
+---
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-screen"
+    timeout: 15000
+- tapOn:
+    id: "onboarding-continue"
+- tapOn:
+    id: "onboarding-name"
+- inputText: "Sam"
+- tapOn:
+    id: "onboarding-continue"
+- tapOn:
+    id: "onboarding-watch-movies"
+- tapOn:
+    id: "onboarding-continue"
+- tapOn:
+    id: "onboarding-speed-1.25"
+- tapOn:
+    id: "onboarding-continue"
+- tapOn:
+    id: "onboarding-subtitlesOn-yes"
+- tapOn:
+    id: "onboarding-resumeOn-yes"
+- tapOn:
+    id: "onboarding-vaultInterest-yes"
+- tapOn:
+    id: "onboarding-orientation-auto"
+- tapOn:
+    id: "onboarding-continue"
+- tapOn:
+    id: "onboarding-notifications-no"
+- extendedWaitUntil:
+    visible:
+      id: "paywall-screen"
+    timeout: 10000
+- tapOn:
+    id: "paywall-close"
+- extendedWaitUntil:
+    visible:
+      id: "library-greeting"
+    timeout: 15000

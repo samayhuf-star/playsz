@@ -5,6 +5,12 @@ name: Library ready after cold launch
     appId: com.samayvashsht.playsz
     stopApp: true
     clearState: false
+# Fresh install: walk the first-launch onboarding and close the paywall it opens.
+- runFlow:
+    when:
+      visible:
+        id: "onboarding-screen"
+    file: 00_onboarding.yaml
 # iOS Photos permission sheet — should already be granted, but do not fail if it appears.
 - tapOn:
     text: "Allow Full Access"

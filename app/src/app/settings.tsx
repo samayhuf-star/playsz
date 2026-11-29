@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -27,8 +27,17 @@ import {
   importEncryptedPrivateFolder,
   shareEncryptedPrivateFolder,
 } from '@/lib/vault-export';
+import {
+  DEFAULT_PROFILE,
+  loadProfile,
+  saveProfile,
+  type DefaultOrientation,
+  type UserProfile,
+} from '@/lib/profile';
+import { getPushConsent, setPushConsent } from '@/lib/push';
+import { PLAYBACK_RATES, loadPlayerPrefs, savePlayerPrefs } from '@/lib/subtitle-prefs';
 import { useIapContext } from '@/providers/iap-provider';
-import { useColorSchemeName, useThemedStyles } from '@/theme';
+import { useColorSchemeName, useColors, useThemedStyles } from '@/theme';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -44,9 +53,33 @@ export default function SettingsScreen() {
   const [busy, setBusy] = useState(false);
   const [picker, setPicker] = useState<'export' | 'private' | null>(null);
   const [vaultMode, setVaultMode] = useState<'export' | 'import' | null>(null);
+  const colors = useColors();
+  const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
+  const [speed, setSpeed] = useState(1);
+  const [pushOn, setPushOn] = useState(false);
+
+  const updateProfile = (patch: Partial<UserProfile>) => {
+    setProfile((prev) => ({ ...prev, ...patch }));
+    void saveProfile(patch);
+  };
+
+  const updateSpeed = (rate: number) => {
+    setSpeed(rate);
+    updateProfile({ speed: rate });
+    void loadPlayerPrefs().then((prefs) => savePlayerPrefs({ ...prefs, rate }));
+  };
+
+  const updatePush = (on: boolean) => {
+    setPushOn(on);
+    updateProfile({ notifications: on });
+    void setPushConsent(on);
+  };
 
   const reload = useCallback(async () => {
     setExports(await getExportUsage());
+    setProfile(await loadProfile());
+    setSpeed((await loadPlayerPrefs()).rate);
+    setPushOn(await getPushConsent());
     const current = await getPrivateFolderCount();
     setFolder({ count: current.count, cap: current.cap });
   }, []);
@@ -174,6 +207,69 @@ export default function SettingsScreen() {
               {isPro ? 'View Pro and restore' : 'Unlock Pro'}
             </Text>
           </Pressable>
+        </View>
+
+        <View style={styles.card} testID="settings-preferences">
+          <Text style={styles.cardTitle}>Your preferences</Text>
+          <Text style={styles.cardBody}>Name for your greeting</Text>
+          <TextInput
+            testID="settings-name"
+            value={profile.name}
+            onChangeText={(t) => updateProfile({ name: t.slice(0, 30) })}
+            placeholder="Your first name"
+            placeholderTextColor={colors.textMuted}
+            style={styles.input}
+            autoCapitalize="words"
+            autoCorrect={false}
+          />
+          <Text style={styles.cardBody}>Default playback speed</Text>
+          <View style={styles.chipRow}>
+            {PLAYBACK_RATES.map((rate) => (
+              <Pressable
+                key={rate}
+                style={[styles.chip, speed === rate && styles.chipActive]}
+                onPress={() => updateSpeed(rate)}
+              >
+                <Text style={[styles.chipLabel, speed === rate && styles.chipLabelActive]}>{rate}x</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.cardBody}>Player orientation</Text>
+          <View style={styles.chipRow}>
+            {([
+              ['auto', 'Follow phone'],
+              ['landscape', 'Landscape'],
+              ['portrait', 'Portrait'],
+            ] as [DefaultOrientation, string][]).map(([id, label]) => (
+              <Pressable
+                key={id}
+                style={[styles.chip, profile.orientation === id && styles.chipActive]}
+                onPress={() => updateProfile({ orientation: id })}
+              >
+                <Text style={[styles.chipLabel, profile.orientation === id && styles.chipLabelActive]}>
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {([
+            ['subtitlesOn', 'Show saved subtitles automatically'],
+            ['resumeOn', 'Resume where I left off'],
+            ['vaultInterest', 'Highlight the Private Vault in my library'],
+          ] as ['subtitlesOn' | 'resumeOn' | 'vaultInterest', string][]).map(([key, label]) => (
+            <View key={key} style={styles.switchRow}>
+              <Text style={styles.switchLabel}>{label}</Text>
+              <Switch
+                testID={`settings-${key}`}
+                value={profile[key]}
+                onValueChange={(value) => updateProfile({ [key]: value })}
+              />
+            </View>
+          ))}
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>New-feature notifications</Text>
+            <Switch testID="settings-notifications" value={pushOn} onValueChange={updatePush} />
+          </View>
         </View>
 
         <View style={styles.card}>
@@ -410,4 +506,27 @@ const createStyles = (c: ThemeColors) =>
     },
     secondaryLabel: { color: c.text, fontWeight: '700', fontSize: 13 },
     note: { color: c.text, fontSize: 14, lineHeight: 20 },
+    input: {
+      backgroundColor: c.inputBackground,
+      borderColor: c.border,
+      borderWidth: 1,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 16,
+      color: c.text,
+    },
+    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: {
+      borderColor: c.border,
+      borderWidth: 1,
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+    },
+    chipActive: { borderColor: c.accent, backgroundColor: c.accentDim },
+    chipLabel: { color: c.text, fontWeight: '700', fontSize: 13 },
+    chipLabelActive: { color: c.accent },
+    switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+    switchLabel: { color: c.text, fontSize: 14, flex: 1 },
   });
