@@ -117,6 +117,28 @@
           "subscriptionGroupID" : "6833746160",
           "type" : "RecurringSubscription",
           "winbackOffers" : []
+        },
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "2.99",
+          "familyShareable" : false,
+          "groupNumber" : 3,
+          "internalID" : "6833746163",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Playsz Pro weekly subscription.",
+              "displayName" : "Playsz Pro Weekly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "playsz_pro_weekly",
+          "recurringSubscriptionPeriod" : "P1W",
+          "referenceName" : "Playsz Pro Weekly",
+          "subscriptionGroupID" : "6833746160",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
         }
       ]
     }

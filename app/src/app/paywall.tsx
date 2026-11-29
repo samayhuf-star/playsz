@@ -7,19 +7,25 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { ThemeColors } from '@/constants/colors';
 import { LEGAL_URLS, PENDING_HOSTING, hasLegalUrl } from '@/constants/legal';
-import { PLAN_COPY, PLAN_ORDER, type ProductId } from '@/constants/products';
+import {
+  FALLBACK_PRICES,
+  FREE_TRIAL_TEXT,
+  PLAN_COPY,
+  PLAN_ORDER,
+  type ProductId,
+} from '@/constants/products';
 import { useIapContext } from '@/providers/iap-provider';
 import { useColorSchemeName, useThemedStyles } from '@/theme';
 
-const AUTO_RENEW_IOS = `Subscriptions automatically renew unless you cancel at least 24 hours before the end of the current period. Your Apple ID account will be charged for renewal within 24 hours prior to the end of the current period, at the price shown by the App Store at purchase. You can manage or cancel a subscription in your Apple ID account settings. Lifetime is a one-time purchase and does not renew.`;
+const AUTO_RENEW_IOS = `Subscriptions automatically renew unless you cancel at least 24 hours before the end of the current period. Your Apple ID account will be charged for renewal within 24 hours prior to the end of the current period, at the price shown by the App Store at purchase. You can manage or cancel a subscription in your Apple ID account settings. Weekly, monthly and yearly plans start with a 7-day free trial for eligible new subscribers; if you do not cancel before the trial ends, the subscription starts and renews at the shown price. Lifetime is a one-time purchase and does not renew.`;
 
 const AUTO_RENEW_ANDROID = `Subscriptions automatically renew unless you cancel at least 24 hours before the end of the current period. Your Google Play account will be charged for renewal within 24 hours prior to the end of the current period, at the price shown by Google Play at purchase. You can manage or cancel a subscription in your Google Play account settings. Lifetime is a one-time purchase and does not renew.`;
 
 const PRICES_UNAVAILABLE_IOS =
-  'The App Store did not return prices for these plans. Check your connection, then tap Retry. Nothing will be charged until a real store price is shown.';
+  'The App Store did not return prices yet, so standard US prices are shown. Check your connection, then tap Retry. Nothing will be charged until the App Store confirms the price.';
 
 const PRICES_UNAVAILABLE_ANDROID =
-  'Google Play did not return prices for these plans. Check your connection, then tap Retry. Nothing will be charged until a real store price is shown.';
+  'Google Play did not return prices yet, so standard US prices are shown. Check your connection, then tap Retry. Nothing will be charged until Google Play confirms the price.';
 
 export default function PaywallScreen() {
   const router = useRouter();
@@ -31,6 +37,14 @@ export default function PaywallScreen() {
   useEffect(() => {
     void refreshProducts();
   }, [refreshProducts]);
+
+  const close = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/');
+    }
+  };
 
   const openLegal = async (kind: 'terms' | 'privacy') => {
     const url = LEGAL_URLS[kind];
@@ -44,7 +58,7 @@ export default function PaywallScreen() {
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']} testID="paywall-screen">
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <View style={styles.topBar}>
-        <Pressable testID="paywall-close" onPress={() => router.back()} hitSlop={12}>
+        <Pressable testID="paywall-close" onPress={close} hitSlop={12}>
           <Text style={styles.close}>Close</Text>
         </Pressable>
         <Text style={styles.topTitle} testID="paywall-title">Playsz Pro</Text>
@@ -107,9 +121,11 @@ export default function PaywallScreen() {
                   ) : null}
                 </View>
                 <Text style={styles.planPrice} testID={`paywall-price-${id}`}>
-                  {available && price ? price : 'Unavailable from the store'}
+                  {available && price ? price : FALLBACK_PRICES[id]}
                 </Text>
-                <Text style={styles.planPeriod}>{copy.period}</Text>
+                <Text style={styles.planPeriod}>
+                  {copy.trial ? `${FREE_TRIAL_TEXT}, then ${copy.period}` : copy.period}
+                </Text>
               </Pressable>
             );
           })}
