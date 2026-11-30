@@ -1,3 +1,6 @@
+// Purchases via RevenueCat (react-native-purchases). The public iOS SDK key comes from
+// EXPO_PUBLIC_RC_IOS_KEY at build time. Without a key the store is reported unavailable and the
+// paywall shows fallback prices; the rest of the app keeps working.
 import {
   createContext,
   useCallback,
@@ -9,14 +12,12 @@ import {
   type ReactNode,
 } from 'react';
 import { Platform } from 'react-native';
-import {
-  fetchProducts as queryStoreProducts,
-  isUserCancelledError,
-  useIAP,
-  type Product,
-  type ProductSubscription,
-  type Purchase,
-} from 'expo-iap';
+import Purchases, {
+  PRODUCT_CATEGORY,
+  PURCHASES_ERROR_CODE,
+  type CustomerInfo,
+  type PurchasesStoreProduct,
+} from 'react-native-purchases';
 
 import {
   ALL_PRODUCT_IDS,
@@ -32,7 +33,7 @@ import {
 } from '@/lib/entitlement';
 import { friendlyStoreMessage, isStoreUserCancel } from '@/lib/store-errors';
 
-type OfferProduct = Product | ProductSubscription;
+export type OfferProduct = PurchasesStoreProduct & { id: string; displayPrice: string };
 
 type IapContextValue = {
   isPro: boolean;
@@ -58,53 +59,54 @@ const IapContext = createContext<IapContextValue | null>(null);
 const FETCH_ATTEMPTS = 3;
 const FETCH_RETRY_MS = 800;
 
-function offerTokenFor(product: OfferProduct): string | undefined {
-  if ('subscriptionOffers' in product && Array.isArray(product.subscriptionOffers)) {
-    const token = product.subscriptionOffers.find((offer) => offer.offerTokenAndroid)
-      ?.offerTokenAndroid;
-    return token ?? undefined;
-  }
-  return undefined;
+let configured = false;
+
+function apiKey(): string {
+  const key =
+    Platform.OS === 'ios'
+      ? process.env.EXPO_PUBLIC_RC_IOS_KEY
+      : process.env.EXPO_PUBLIC_RC_ANDROID_KEY;
+  const trimmed = (key ?? '').trim();
+  return trimmed && trimmed.toUpperCase() !== 'PENDING' ? trimmed : '';
 }
 
-function collectKnownIds(
-  purchases: Purchase[],
-  extra?: { productId: string; isActive?: boolean; isSuspendedAndroid?: boolean | null }[]
-): ProductId | null {
-  for (const purchase of purchases) {
-    if (
-      isKnownProductId(purchase.productId) &&
-      (purchase.purchaseState === 'purchased' || purchase.purchaseState === 'unknown') &&
-      purchase.productId === PRODUCT_IDS.lifetime
-    ) {
-      return PRODUCT_IDS.lifetime;
-    }
+function configureOnce(): boolean {
+  if (configured) return true;
+  if (Platform.OS === 'web') return false;
+  const key = apiKey();
+  if (!key) return false;
+  try {
+    Purchases.configure({ apiKey: key });
+    configured = true;
+  } catch {
+    configured = false;
   }
-  for (const purchase of purchases) {
-    if (
-      isKnownProductId(purchase.productId) &&
-      SUBSCRIPTION_IDS.includes(purchase.productId) &&
-      purchase.purchaseState !== 'pending'
-    ) {
-      return purchase.productId;
-    }
+  return configured;
+}
+
+/** Returns the owned Pro product (lifetime first), or null. */
+function ownedProduct(info: CustomerInfo): ProductId | null {
+  const lifetime = info.nonSubscriptionTransactions.some(
+    (tx) => tx.productIdentifier === PRODUCT_IDS.lifetime
+  );
+  if (lifetime || info.allPurchasedProductIdentifiers.includes(PRODUCT_IDS.lifetime)) {
+    return PRODUCT_IDS.lifetime;
   }
-  if (extra) {
-    for (const sub of extra) {
-      if (isKnownProductId(sub.productId) && sub.isActive && !sub.isSuspendedAndroid) {
-        return sub.productId;
-      }
-    }
+  for (const id of info.activeSubscriptions) {
+    const base = id.split(':')[0];
+    if (isKnownProductId(base) && SUBSCRIPTION_IDS.includes(base)) return base;
+  }
+  for (const ent of Object.values(info.entitlements.active)) {
+    const base = ent.productIdentifier.split(':')[0];
+    if (isKnownProductId(base)) return base;
   }
   return null;
 }
 
 function isCancel(error: unknown): boolean {
-  try {
-    if (isUserCancelledError(error)) return true;
-  } catch {
-    // Fall through to the envelope-aware helper.
-  }
+  const rec = error as { userCancelled?: boolean; code?: unknown } | null;
+  if (rec?.userCancelled) return true;
+  if (rec?.code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR) return true;
   return isStoreUserCancel(error);
 }
 
@@ -114,15 +116,8 @@ function wait(ms: number): Promise<void> {
   });
 }
 
-function mergeCatalog(
-  lifetime: OfferProduct[] | null | undefined,
-  subscriptions: OfferProduct[] | null | undefined
-): OfferProduct[] {
-  const merged = new Map<string, OfferProduct>();
-  for (const item of [...(lifetime ?? []), ...(subscriptions ?? [])]) {
-    if (item?.id) merged.set(item.id, item);
-  }
-  return [...merged.values()];
+function toOffer(product: PurchasesStoreProduct): OfferProduct {
+  return { ...product, id: product.identifier, displayPrice: product.priceString };
 }
 
 export function IapProvider({ children }: { children: ReactNode }) {
@@ -131,200 +126,87 @@ export function IapProvider({ children }: { children: ReactNode }) {
     productId: null,
     updatedAt: 0,
   });
+  const [connected, setConnected] = useState(false);
   const [selectedId, setSelectedId] = useState<ProductId>(PRODUCT_IDS.yearly);
   const [busy, setBusy] = useState(false);
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<OfferProduct[]>([]);
-  const [restorePending, setRestorePending] = useState(false);
   const fetchingRef = useRef(false);
 
-  const {
-    connected,
-    products,
-    subscriptions,
-    availablePurchases,
-    activeSubscriptions,
-    requestPurchase,
-    finishTransaction,
-    getAvailablePurchases,
-    getActiveSubscriptions,
-    restorePurchases,
-    reconnect,
-  } = useIAP({
-    onPurchaseSuccess: (purchase) => {
-      void (async () => {
-        try {
-          await finishTransaction({ purchase, isConsumable: false });
-          if (isKnownProductId(purchase.productId)) {
-            const next = await saveEntitlement({
-              isPro: true,
-              productId: purchase.productId,
-            });
-            setEntitlement(next);
-            setMessage('Pro is unlocked on this device.');
-          }
-        } catch (err) {
-          setMessage(
-            friendlyStoreMessage(
-              err,
-              'The purchase finished in the store but could not be saved on this device. Try Restore.'
-            )
-          );
-        } finally {
-          setBusy(false);
-        }
-      })();
-    },
-    onPurchaseError: (error) => {
-      setBusy(false);
-      if (isCancel(error)) {
-        setMessage(null);
-        return;
-      }
-      setMessage(friendlyStoreMessage(error, 'Purchase failed. Please try again.'));
-    },
-    onError: (error) => {
-      if (isCancel(error)) {
-        setMessage(null);
-        return;
-      }
-      setMessage(
-        friendlyStoreMessage(error, 'The store could not be reached. Please try again.')
-      );
-    },
-  });
+  const applyInfo = useCallback(async (info: CustomerInfo): Promise<boolean> => {
+    const owned = ownedProduct(info);
+    if (owned) {
+      setEntitlement(await saveEntitlement({ isPro: true, productId: owned }));
+      return true;
+    }
+    return false;
+  }, []);
 
   useEffect(() => {
     void loadEntitlement().then(setEntitlement);
-  }, []);
-
-  const refreshOwnership = useCallback(async () => {
-    if (!connected) {
-      return;
-    }
-    try {
-      await getAvailablePurchases();
-      await getActiveSubscriptions([...SUBSCRIPTION_IDS]);
-    } catch (err) {
-      if (isCancel(err)) {
-        setMessage(null);
-        return;
-      }
-      setMessage(
-        friendlyStoreMessage(err, 'Could not refresh purchases from the store. Please try again.')
-      );
-    }
-  }, [connected, getActiveSubscriptions, getAvailablePurchases]);
+    if (!configureOnce()) return;
+    setConnected(true);
+    const listener = (info: CustomerInfo) => {
+      void applyInfo(info);
+    };
+    Purchases.addCustomerInfoUpdateListener(listener);
+    return () => {
+      Purchases.removeCustomerInfoUpdateListener(listener);
+    };
+  }, [applyInfo]);
 
   const loadCatalogOnce = useCallback(async (): Promise<number> => {
-    const lifetime = (await queryStoreProducts({
-      skus: [PRODUCT_IDS.lifetime],
-      type: 'in-app',
-    })) as OfferProduct[] | null;
-    const subs = (await queryStoreProducts({
-      skus: [...SUBSCRIPTION_IDS],
-      type: 'subs',
-    })) as OfferProduct[] | null;
-    const merged = mergeCatalog(lifetime, subs);
-    setCatalog(merged);
-    return merged.filter((item) => ALL_PRODUCT_IDS.includes(item.id as ProductId)).length;
+    const subs = await Purchases.getProducts(
+      [...SUBSCRIPTION_IDS],
+      PRODUCT_CATEGORY.SUBSCRIPTION
+    );
+    const lifetime = await Purchases.getProducts(
+      [PRODUCT_IDS.lifetime],
+      PRODUCT_CATEGORY.NON_SUBSCRIPTION
+    );
+    const merged = new Map<string, OfferProduct>();
+    for (const item of [...lifetime, ...subs]) merged.set(item.identifier, toOffer(item));
+    const list = [...merged.values()];
+    setCatalog(list);
+    return list.filter((item) => ALL_PRODUCT_IDS.includes(item.id as ProductId)).length;
   }, []);
 
   const refreshProducts = useCallback(async () => {
-    if (Platform.OS === 'web') {
-      return;
-    }
-    if (fetchingRef.current) {
+    if (Platform.OS === 'web' || fetchingRef.current) return;
+    if (!configureOnce()) {
+      setMessage('The store is not available on this device yet.');
       return;
     }
     fetchingRef.current = true;
     setCatalogBusy(true);
     setMessage(null);
     try {
-      let ready = connected;
-      if (!ready) {
-        try {
-          ready = await reconnect();
-        } catch (err) {
-          if (isCancel(err)) {
-            setMessage(null);
-            return;
-          }
-          setMessage(
-            friendlyStoreMessage(err, 'The store is not available on this device yet.')
-          );
-          return;
-        }
-      }
-      if (!ready) {
-        setMessage('The store is not available on this device yet.');
-        return;
-      }
-      let loaded = 0;
       let lastError: unknown;
       for (let attempt = 0; attempt < FETCH_ATTEMPTS; attempt += 1) {
         try {
-          loaded = await loadCatalogOnce();
+          const loaded = await loadCatalogOnce();
           lastError = undefined;
-          if (loaded >= ALL_PRODUCT_IDS.length) {
-            break;
-          }
+          if (loaded >= ALL_PRODUCT_IDS.length) break;
         } catch (err) {
           lastError = err;
-          if (isCancel(err)) {
-            setMessage(null);
-            return;
-          }
         }
-        if (attempt < FETCH_ATTEMPTS - 1) {
-          await wait(FETCH_RETRY_MS * (attempt + 1));
-        }
+        if (attempt < FETCH_ATTEMPTS - 1) await wait(FETCH_RETRY_MS * (attempt + 1));
       }
       if (lastError) {
         setMessage(
-          friendlyStoreMessage(
-            lastError,
-            'Could not load prices from the store. Please try again.'
-          )
+          friendlyStoreMessage(lastError, 'Could not load prices from the store. Please try again.')
         );
       }
     } finally {
       fetchingRef.current = false;
       setCatalogBusy(false);
     }
-  }, [connected, loadCatalogOnce, reconnect]);
+  }, [loadCatalogOnce]);
 
-  // Load prices once the store connection is ready. Do not sync ownership at startup.
   useEffect(() => {
-    if (!connected || Platform.OS === 'web') {
-      return;
-    }
-    void refreshProducts();
+    if (connected) void refreshProducts();
   }, [connected, refreshProducts]);
-
-  useEffect(() => {
-    const merged = mergeCatalog(products, subscriptions);
-    if (merged.length > 0) {
-      setCatalog(merged);
-    }
-  }, [products, subscriptions]);
-
-  useEffect(() => {
-    const owned = collectKnownIds(availablePurchases, activeSubscriptions);
-    if (owned) {
-      void saveEntitlement({ isPro: true, productId: owned }).then(setEntitlement);
-      if (restorePending) {
-        setMessage('Purchases restored. Pro is unlocked on this device.');
-        setRestorePending(false);
-      }
-      return;
-    }
-    if (restorePending) {
-      setMessage('No Pro purchase was found for this store account.');
-      setRestorePending(false);
-    }
-  }, [activeSubscriptions, availablePurchases, restorePending]);
 
   const productAvailable = useCallback(
     (id: ProductId) => catalog.some((item) => item.id === id),
@@ -332,16 +214,11 @@ export function IapProvider({ children }: { children: ReactNode }) {
   );
 
   const priceLabel = useCallback(
-    (id: ProductId) => {
-      const item = catalog.find((entry) => entry.id === id);
-      return item?.displayPrice ?? null;
-    },
+    (id: ProductId) => catalog.find((entry) => entry.id === id)?.displayPrice ?? null,
     [catalog]
   );
 
-  const anyPriceLoaded = catalog.some((item) =>
-    ALL_PRODUCT_IDS.includes(item.id as ProductId)
-  );
+  const anyPriceLoaded = catalog.some((item) => ALL_PRODUCT_IDS.includes(item.id as ProductId));
 
   const buy = useCallback(
     async (id?: ProductId) => {
@@ -358,59 +235,47 @@ export function IapProvider({ children }: { children: ReactNode }) {
       }
       setBusy(true);
       try {
-        if (productId === PRODUCT_IDS.lifetime) {
-          await requestPurchase({
-            request: {
-              apple: { sku: productId },
-              google: { skus: [productId] },
-            },
-            type: 'in-app',
-          });
+        const { customerInfo } = await Purchases.purchaseStoreProduct(item);
+        if (await applyInfo(customerInfo)) {
+          setMessage('Pro is unlocked on this device.');
         } else {
-          const offerToken = offerTokenFor(item);
-          await requestPurchase({
-            request: {
-              apple: { sku: productId },
-              google: {
-                skus: [productId],
-                subscriptionOffers: offerToken
-                  ? [{ sku: productId, offerToken }]
-                  : [],
-              },
-            },
-            type: 'subs',
-          });
+          setEntitlement(await saveEntitlement({ isPro: true, productId }));
+          setMessage('Pro is unlocked on this device.');
         }
       } catch (err) {
-        setBusy(false);
         if (isCancel(err)) {
           setMessage(null);
-          return;
+        } else {
+          setMessage(friendlyStoreMessage(err, 'Purchase failed. Please try again.'));
         }
-        setMessage(friendlyStoreMessage(err, 'Purchase failed. Please try again.'));
+      } finally {
+        setBusy(false);
       }
     },
-    [catalog, connected, requestPurchase, selectedId]
+    [applyInfo, catalog, connected, selectedId]
   );
 
   const restore = useCallback(async () => {
     setMessage(null);
+    if (!configureOnce()) {
+      setMessage('The store is not available on this device yet.');
+      return;
+    }
     setBusy(true);
     try {
-      setRestorePending(true);
-      await restorePurchases();
-      await refreshOwnership();
+      const info = await Purchases.restorePurchases();
+      setMessage(
+        (await applyInfo(info))
+          ? 'Purchases restored. Pro is unlocked on this device.'
+          : 'No Pro purchase was found for this store account.'
+      );
     } catch (err) {
-      setRestorePending(false);
-      if (isCancel(err)) {
-        setMessage(null);
-      } else {
-        setMessage(friendlyStoreMessage(err, 'Restore failed. Please try again.'));
-      }
+      if (isCancel(err)) setMessage(null);
+      else setMessage(friendlyStoreMessage(err, 'Restore failed. Please try again.'));
     } finally {
       setBusy(false);
     }
-  }, [refreshOwnership, restorePurchases]);
+  }, [applyInfo]);
 
   const value = useMemo<IapContextValue>(
     () => ({

@@ -99,7 +99,6 @@
           "isAccessMediaLocationEnabled": false
         }
       ],
-      "expo-iap",
       "./plugins/with-launcher-label.js",
       "expo-sharing",
       "expo-document-picker",
