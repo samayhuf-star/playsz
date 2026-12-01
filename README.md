@@ -252,7 +252,7 @@ USD list prices:
 
 Billing approach: **Google Play Billing** and **Apple StoreKit**, through expo-iap. RevenueCat is optional and uses the same product ids. There is no receipt-validation backend. Create the four product ids in Play Console and App Store Connect before a sandbox purchase test. Restore purchases is on the paywall and in Settings.
 
-OneSignal (`react-native-onesignal` and `onesignal-expo-plugin`) initializes at startup from `EXPO_PUBLIC_ONESIGNAL_APP_ID`, then `extra.oneSignalAppId`. A missing value or `PENDING` is a no-op. The real App ID is not in the repo yet.
+OneSignal (`react-native-onesignal` and `onesignal-expo-plugin`) initializes at startup from `EXPO_PUBLIC_ONESIGNAL_APP_ID`, then `extra.oneSignalAppId`. The App ID is `09e2e27b-cd50-451f-bba2-a0d2c0d2136c` in `app.json`, `app.config.js`, and the EAS production env. A missing value or `PENDING` is still a no-op.
 
 Free is the full player with caps on extras (exports and private-folder size). Pro lifts those caps. There are no ads to remove.
 
@@ -267,7 +267,7 @@ Free is the full player with caps on extras (exports and private-folder size). P
 - Replace or extend expo-video with an open-source engine that covers 4K and EAC3/Dolby on mid-range devices; verify lock-in-format playback before advertising it.
 - Finish Settings > Delete my data. Audio export, the private folder, and encrypted export/import already ship (M4A remux and AES-GCM archive via the local `playsz-native` module).
 - Create the four store products and sandbox-test buy, cancel, failure, and restore on a dev-client or store binary.
-- Set `EXPO_PUBLIC_ONESIGNAL_APP_ID` when the OneSignal app exists. Until then the value stays `PENDING` and push stays off.
+- OneSignal App ID `09e2e27b-cd50-451f-bba2-a0d2c0d2136c` is set for production. Push still needs the Apple and Firebase platform credentials in the OneSignal dashboard before notifications deliver.
 - Build on-device AI subtitles (v2) and SMB/DLNA (v2) with open-source code only.
 - Capture store screenshots from a real build. Copyright holder is Samay Vashsht. Confirm the Google Play developer name and address before store submit.
 - The EAS project @krosz/openplay and `app/eas.json` profiles already exist. Nothing ships to a store without a Testing E2E Bot PASS.
