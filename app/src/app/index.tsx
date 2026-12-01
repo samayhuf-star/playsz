@@ -37,6 +37,7 @@ import {
   type RecentItem,
 } from '@/lib/resume-position';
 import { getKnownSizes, measureSizes } from '@/lib/thumbnails';
+import { isOnboardingComplete } from '@/lib/onboarding';
 import { useIapContext } from '@/providers/iap-provider';
 import { useColorSchemeName, useColors, useThemedStyles } from '@/theme';
 
@@ -78,9 +79,25 @@ export default function HomeScreen() {
   const [sizes, setSizes] = useState<Record<string, number>>({});
   const [measuring, setMeasuring] = useState(false);
   const sortRef = useRef<SortOrder>(DEFAULT_SORT);
+  const [showLibrary, setShowLibrary] = useState(false);
   if (sort) {
     sortRef.current = sort;
   }
+
+  useEffect(() => {
+    let cancelled = false;
+    void isOnboardingComplete().then((done) => {
+      if (cancelled) return;
+      if (!done) {
+        router.replace('/onboarding');
+        return;
+      }
+      setShowLibrary(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   useEffect(() => {
     void loadSortOrder().then(setSort);
@@ -155,12 +172,11 @@ export default function HomeScreen() {
   );
 
   useEffect(() => {
-    if (sort) {
-      void refreshLibrary();
-    }
-    // Reload only once the saved sort is known, and whenever it changes.
+    if (!showLibrary || !sort) return;
+    void refreshLibrary();
+    // Reload only once onboarding is done and the saved sort is known.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshLibrary, sort?.field, sort?.ascending]);
+  }, [refreshLibrary, showLibrary, sort?.field, sort?.ascending]);
 
   // Originals deleted elsewhere (private-folder move): reload the list on return.
   useFocusEffect(
@@ -279,6 +295,16 @@ export default function HomeScreen() {
     setLoading(true);
     void loadPage(0, true, null).finally(() => setLoading(false));
   };
+
+  if (!showLibrary) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']} testID="library-booting">
+        <View style={styles.centered}>
+          <ActivityIndicator color={colors.accent} />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']} testID="library-screen">

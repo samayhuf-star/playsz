@@ -43,7 +43,7 @@ Primary: Android and iPhone users in **India**, **Southeast Asia** (Indonesia, P
 
 - **No YouTube or social-video downloader** (store policy and legal risk). No link-grabbers, "online search," or site-specific downloaders.
 - No Game Hall, coin economy, content/status feed, or AI photo-to-video clutter.
-- No third-party APIs, no paid APIs, no backend, no RevenueCat, no ad networks, no Firebase/Sentry or other analytics/crash SaaS, no OpenSubtitles, no cloud backup, no Google Cast.
+- No ad networks, no billing backend, no Firebase/Sentry or other analytics/crash SaaS, no OpenSubtitles, no cloud backup, no Google Cast. OneSignal push stays off until an App ID is set. RevenueCat is optional and only used to load the same store product ids when a public SDK key is set.
 
 ## Platforms
 
@@ -57,15 +57,15 @@ Primary: Android and iPhone users in **India**, **Southeast Asia** (Indonesia, P
 - Expo SDK 58, TypeScript, expo-router, React Native.
 - Scaffold / UI: expo-video (ExoPlayer on Android, AVPlayer on iOS), expo-media-library, AsyncStorage for resume position, React Native Gesture Handler.
 - Production playback (MVP hardening): extend or replace expo-video with **Media3/ExoPlayer + FFmpeg** and/or **libVLC**. Keep Expo for UI and config plugins.
-- Billing: **Google Play Billing** and **Apple StoreKit** (required by the stores for digital goods) through an open-source on-device library such as **expo-iap** or **react-native-iap**. Entitlement state is stored and checked on the device. No billing backend and no RevenueCat.
+- Billing: **Google Play Billing** and **Apple StoreKit** (required by the stores for digital goods) through **expo-iap**, with an optional RevenueCat offering lookup for the same product ids. Entitlement state is stored and checked on the device. No billing backend.
 - Logging: local logs only. No analytics or crash-reporting SDKs.
 - See `README.md` for every current dependency and its license.
 
 ## Monetization
 
-Free is a complete local player: all playback, gestures, resume, background play, local subtitles, and standard-format exports, with **caps on a small set of extras**. There are no ads in any tier. Pro (monthly, yearly, or lifetime) lifts those caps and unlocks the remaining extras as they ship (unlimited exports, unlimited private folder, local encrypted vault export/import, on-device AI subtitles in v2, SMB/DLNA in v2).
+Free is a complete local player: all playback, gestures, resume, background play, local subtitles, and standard-format exports, with **caps on a small set of extras**. There are no ads in any tier. Pro (weekly, monthly, yearly, or lifetime) lifts those caps and unlocks the remaining extras as they ship (unlimited exports, unlimited private folder, local encrypted vault export/import, SMB/DLNA in v2).
 
-**Final USD prices:** $2.99 / month, $9.99 / year, $29.99 lifetime. Suggested regional equivalents may be listed in the paywall plan and are suggestions only. Details in `docs/PAYWALL_PLAN.md`.
+**USD list prices:** $2.99 / week, $5.99 / month, $29.99 / year, $39.99 lifetime. Weekly, monthly, and yearly include a 7-day free trial. The paywall uses the localized store price when it loads. Details in `docs/PAYWALL_PLAN.md`.
 
 ## Success metrics
 
@@ -74,7 +74,7 @@ Free is a complete local player: all playback, gestures, resume, background play
 - Store rating ≥ 4.6 in India within 90 days of launch, with 1–2 star share well below PLAYit's ~12%.
 - Crash-free feel on mid-range Android and current iPhones; 4K/EAC3 issues recorded in local logs by device model during QA, not in production telemetry SaaS.
 - D1 / D7 retention inferred from store metrics and return-visit QA, not from an analytics SDK. "Completed a playback without interruption" is the product goal.
-- Pro conversion (monthly + yearly + lifetime) and refund rate; trial-to-paid with zero "surprise charge" reviews.
+- Pro conversion (weekly + monthly + yearly + lifetime) and refund rate; trial-to-paid with zero "surprise charge" reviews.
 - Review response time: every 1–3 star review answered within 48 hours.
 - Permission grant rate and store-policy compliance (no downloader, honest privacy labels, no undeclared data collection).
 

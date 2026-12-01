@@ -12,6 +12,10 @@ import {
   friendlyStoreMessage,
   isStoreUserCancel,
 } from '../src/lib/store-errors.ts';
+import { ctaLabel, planCopy, selectionDisclosure, trialLength } from '../src/lib/offer-copy.ts';
+import { resolveOneSignalAppId } from '../src/lib/onesignal-id.ts';
+import { trialFromBillingPeriod, trialFromStoreProduct } from '../src/lib/store-trial.ts';
+import { FALLBACK_PRICES, PRODUCT_IDS } from '../src/constants/products.ts';
 
 assert.equal(formatDuration(0), '0:00');
 assert.equal(formatDuration(5), '0:05');
@@ -90,3 +94,75 @@ assert.equal(
 );
 
 console.log('store error checks passed');
+
+assert.equal(trialLength({ price: 0, periodNumberOfUnits: 1, periodUnit: 'WEEK' }), '7 days');
+assert.equal(trialLength({ price: 0, periodNumberOfUnits: 7, periodUnit: 'DAY' }), '7 days');
+assert.equal(trialLength({ price: 0.99, periodNumberOfUnits: 1, periodUnit: 'MONTH' }), null);
+assert.equal(trialLength(null), null);
+
+const yearly = planCopy('playsz_pro_yearly', null, FALLBACK_PRICES[PRODUCT_IDS.yearly], '7 days');
+assert.equal(yearly.headline, 'Try 7 days free, then $29.99/year');
+assert.equal(yearly.price, '$29.99');
+assert.equal(ctaLabel(PRODUCT_IDS.yearly, yearly), 'Start 7-day free trial');
+assert.match(selectionDisclosure(PRODUCT_IDS.yearly, yearly, 'apple'), /7 days free/);
+assert.match(selectionDisclosure(PRODUCT_IDS.yearly, yearly, 'apple'), /\$29\.99 per year/);
+assert.match(selectionDisclosure(PRODUCT_IDS.yearly, yearly, 'apple'), /Apple ID/);
+
+const monthlyLive = planCopy(
+  PRODUCT_IDS.monthly,
+  { price: '$5.99', trial: null },
+  '$5.99',
+  '7 days'
+);
+assert.equal(monthlyLive.trial, null);
+assert.equal(monthlyLive.headline, '$5.99 / month');
+assert.equal(ctaLabel(PRODUCT_IDS.monthly, monthlyLive), 'Subscribe · $5.99');
+
+const weekly = planCopy(PRODUCT_IDS.weekly, null, '$2.99', '7 days');
+assert.equal(weekly.headline, 'Try 7 days free, then $2.99/week');
+
+const life = planCopy(PRODUCT_IDS.lifetime, { price: '$39.99', trial: null }, '$39.99', null);
+assert.equal(life.headline, '$39.99 one-time');
+assert.equal(life.trial, null);
+assert.match(selectionDisclosure(PRODUCT_IDS.lifetime, life, 'google'), /Does not renew/);
+assert.match(selectionDisclosure(PRODUCT_IDS.lifetime, life, 'google'), /Google Play/);
+
+assert.equal(trialFromBillingPeriod('P1W', 1), '7 days');
+assert.equal(trialFromBillingPeriod('P7D', 1), '7 days');
+assert.equal(
+  trialFromStoreProduct({
+    introductoryPricePaymentModeIOS: 'free-trial',
+    introductoryPriceNumberOfPeriodsIOS: '1',
+    introductoryPriceSubscriptionPeriodIOS: 'week',
+  }),
+  '7 days'
+);
+assert.equal(
+  trialFromStoreProduct({
+    introductoryPricePaymentModeIOS: 'pay-as-you-go',
+    introductoryPriceNumberOfPeriodsIOS: '1',
+    introductoryPriceSubscriptionPeriodIOS: 'week',
+  }),
+  null
+);
+assert.equal(
+  trialFromStoreProduct({
+    subscriptionOffers: [
+      {
+        pricingPhasesAndroid: {
+          pricingPhaseList: [{ priceAmountMicros: '0', billingPeriod: 'P1W', billingCycleCount: 1 }],
+        },
+      },
+    ],
+  }),
+  '7 days'
+);
+
+assert.equal(resolveOneSignalAppId(undefined, undefined), '');
+assert.equal(resolveOneSignalAppId('PENDING', 'abc'), '');
+assert.equal(resolveOneSignalAppId(' pending ', undefined), '');
+assert.equal(resolveOneSignalAppId('', 'PENDING'), '');
+assert.equal(resolveOneSignalAppId('', ' 6460916c-6a0c-4bb0-9ea2-18b26d39dbf7 '), '6460916c-6a0c-4bb0-9ea2-18b26d39dbf7');
+assert.equal(resolveOneSignalAppId('from-env', 'from-extra'), 'from-env');
+
+console.log('paywall and push checks passed');

@@ -1,8 +1,10 @@
+import { useEffect } from 'react';
 import { Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StyleSheet } from 'react-native';
 
+import { initOneSignal } from '@/lib/onesignal';
 import { IapProvider } from '@/providers/iap-provider';
 import { useColorSchemeName, useColors, useNavTheme } from '@/theme';
 
@@ -10,6 +12,10 @@ export default function RootLayout() {
   const colors = useColors();
   const navTheme = useNavTheme();
   const scheme = useColorSchemeName();
+
+  useEffect(() => {
+    initOneSignal();
+  }, []);
 
   return (
     <GestureHandlerRootView style={[styles.root, { backgroundColor: colors.background }]}>
@@ -29,6 +35,10 @@ export default function RootLayout() {
           <Stack.Screen
             name="index"
             options={{ headerShown: false, title: 'Playsz' }}
+          />
+          <Stack.Screen
+            name="onboarding"
+            options={{ headerShown: false, title: 'Welcome', gestureEnabled: false, animation: 'fade' }}
           />
           <Stack.Screen
             name="player"

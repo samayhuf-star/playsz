@@ -20,6 +20,8 @@ import {
 
 import {
   ALL_PRODUCT_IDS,
+  FALLBACK_PRICES,
+  FALLBACK_TRIAL,
   PRODUCT_IDS,
   SUBSCRIPTION_IDS,
   type ProductId,
@@ -30,7 +32,18 @@ import {
   saveEntitlement,
   type Entitlement,
 } from '@/lib/entitlement';
+import { planCopy, type PlanCopy } from '@/lib/offer-copy';
+import {
+  loadRevenueCatPlans,
+  purchaseRevenueCat,
+  restoreRevenueCat,
+  revenueCatConfigured,
+  revenueCatIsPro,
+  revenueCatPlan,
+  type RevenueCatPlan,
+} from '@/lib/revenuecat';
 import { friendlyStoreMessage, isStoreUserCancel } from '@/lib/store-errors';
+import { trialFromStoreProduct } from '@/lib/store-trial';
 
 type OfferProduct = Product | ProductSubscription;
 
@@ -44,6 +57,7 @@ type IapContextValue = {
   setSelectedId: (id: ProductId) => void;
   priceLabel: (id: ProductId) => string | null;
   productAvailable: (id: ProductId) => boolean;
+  offerFor: (id: ProductId) => PlanOffer;
   anyPriceLoaded: boolean;
   busy: boolean;
   catalogBusy: boolean;
@@ -51,6 +65,12 @@ type IapContextValue = {
   buy: (id?: ProductId) => Promise<void>;
   restore: () => Promise<void>;
   refreshProducts: () => Promise<void>;
+};
+
+export type PlanOffer = {
+  copy: PlanCopy;
+  live: boolean;
+  available: boolean;
 };
 
 const IapContext = createContext<IapContextValue | null>(null);
@@ -136,8 +156,17 @@ export function IapProvider({ children }: { children: ReactNode }) {
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<OfferProduct[]>([]);
+  const [rcPlans, setRcPlans] = useState<Partial<Record<ProductId, RevenueCatPlan>>>({});
   const [restorePending, setRestorePending] = useState(false);
   const fetchingRef = useRef(false);
+
+  const markPro = useCallback((productId: ProductId | null) => {
+    setEntitlement((current) => {
+      const nextId = productId ?? current.productId;
+      void saveEntitlement({ isPro: true, productId: nextId }).then(setEntitlement);
+      return { ...current, isPro: true, productId: nextId, updatedAt: Date.now() };
+    });
+  }, []);
 
   const {
     connected,
@@ -231,7 +260,15 @@ export function IapProvider({ children }: { children: ReactNode }) {
     return merged.filter((item) => ALL_PRODUCT_IDS.includes(item.id as ProductId)).length;
   }, []);
 
+  const refreshRevenueCat = useCallback(async () => {
+    const plans = await loadRevenueCatPlans();
+    setRcPlans(plans);
+    const pro = await revenueCatIsPro();
+    if (pro) markPro(null);
+  }, [markPro]);
+
   const refreshProducts = useCallback(async () => {
+    await refreshRevenueCat();
     if (Platform.OS === 'web') {
       return;
     }
@@ -293,7 +330,7 @@ export function IapProvider({ children }: { children: ReactNode }) {
       fetchingRef.current = false;
       setCatalogBusy(false);
     }
-  }, [connected, loadCatalogOnce, reconnect]);
+  }, [connected, loadCatalogOnce, reconnect, refreshRevenueCat]);
 
   // Load prices once the store connection is ready. Do not sync ownership at startup.
   useEffect(() => {
@@ -326,27 +363,81 @@ export function IapProvider({ children }: { children: ReactNode }) {
     }
   }, [activeSubscriptions, availablePurchases, restorePending]);
 
+  const liveOffer = useCallback(
+    (id: ProductId): { price: string; trial: string | null } | null => {
+      const rc = rcPlans[id];
+      if (rc?.price) {
+        return {
+          price: rc.price,
+          trial: id === PRODUCT_IDS.lifetime ? null : rc.trial,
+        };
+      }
+      const item = catalog.find((entry) => entry.id === id);
+      if (!item?.displayPrice) return null;
+      return {
+        price: item.displayPrice,
+        trial: id === PRODUCT_IDS.lifetime ? null : trialFromStoreProduct(item),
+      };
+    },
+    [catalog, rcPlans]
+  );
+
   const productAvailable = useCallback(
-    (id: ProductId) => catalog.some((item) => item.id === id),
-    [catalog]
+    (id: ProductId) =>
+      Boolean(rcPlans[id]?.package || rcPlans[id]?.product || catalog.some((item) => item.id === id)),
+    [catalog, rcPlans]
+  );
+
+  const offerFor = useCallback(
+    (id: ProductId): PlanOffer => {
+      const live = liveOffer(id);
+      return {
+        copy: planCopy(
+          id,
+          live,
+          FALLBACK_PRICES[id],
+          id === PRODUCT_IDS.lifetime ? null : FALLBACK_TRIAL
+        ),
+        live: live !== null,
+        available: productAvailable(id),
+      };
+    },
+    [liveOffer, productAvailable]
   );
 
   const priceLabel = useCallback(
-    (id: ProductId) => {
-      const item = catalog.find((entry) => entry.id === id);
-      return item?.displayPrice ?? null;
-    },
-    [catalog]
+    (id: ProductId) => offerFor(id).copy.price,
+    [offerFor]
   );
 
-  const anyPriceLoaded = catalog.some((item) =>
-    ALL_PRODUCT_IDS.includes(item.id as ProductId)
-  );
+  const anyPriceLoaded = ALL_PRODUCT_IDS.some((id) => liveOffer(id) !== null);
 
   const buy = useCallback(
     async (id?: ProductId) => {
       const productId = id ?? selectedId;
       setMessage(null);
+      const rc = revenueCatPlan(productId);
+      if (rc?.package || rc?.product) {
+        setBusy(true);
+        try {
+          const outcome = await purchaseRevenueCat(productId);
+          if (outcome === 'cancelled') {
+            setMessage(null);
+            return;
+          }
+          if (outcome === 'purchased') {
+            markPro(productId);
+            setMessage('Pro is unlocked on this device.');
+            return;
+          }
+          setMessage('This plan is unavailable from the store right now.');
+        } catch (err) {
+          setMessage(friendlyStoreMessage(err, 'Purchase failed. Please try again.'));
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
       if (!connected) {
         setMessage('The store is not available on this device yet.');
         return;
@@ -390,13 +481,30 @@ export function IapProvider({ children }: { children: ReactNode }) {
         setMessage(friendlyStoreMessage(err, 'Purchase failed. Please try again.'));
       }
     },
-    [catalog, connected, requestPurchase, selectedId]
+    [catalog, connected, markPro, requestPurchase, selectedId]
   );
 
   const restore = useCallback(async () => {
     setMessage(null);
     setBusy(true);
     try {
+      if (revenueCatConfigured()) {
+        try {
+          const restored = await restoreRevenueCat();
+          if (restored) {
+            markPro(null);
+            setMessage('Purchases restored. Pro is unlocked on this device.');
+            return;
+          }
+        } catch (err) {
+          if (!connected) {
+            if (!isCancel(err)) {
+              setMessage(friendlyStoreMessage(err, 'Restore failed. Please try again.'));
+            }
+            return;
+          }
+        }
+      }
       setRestorePending(true);
       await restorePurchases();
       await refreshOwnership();
@@ -410,7 +518,7 @@ export function IapProvider({ children }: { children: ReactNode }) {
     } finally {
       setBusy(false);
     }
-  }, [refreshOwnership, restorePurchases]);
+  }, [connected, markPro, refreshOwnership, restorePurchases]);
 
   const value = useMemo<IapContextValue>(
     () => ({
@@ -423,6 +531,7 @@ export function IapProvider({ children }: { children: ReactNode }) {
       setSelectedId,
       priceLabel,
       productAvailable,
+      offerFor,
       anyPriceLoaded,
       busy,
       catalogBusy,
@@ -440,6 +549,7 @@ export function IapProvider({ children }: { children: ReactNode }) {
       connected,
       entitlement,
       message,
+      offerFor,
       priceLabel,
       productAvailable,
       refreshProducts,

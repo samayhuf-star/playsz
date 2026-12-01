@@ -19,8 +19,8 @@ Hard rule: **no third-party APIs and no paid services or access.** Everything is
 
 That means:
 
-- No RevenueCat, no billing backend, no custom account server. Digital goods are sold only through **Google Play Billing** and **Apple StoreKit** (the stores require this) using an open-source on-device library such as expo-iap or react-native-iap when the paywall is implemented. Entitlements are checked on the device.
-- No ad networks and no ad SDKs. There are no ads in any tier. Revenue is monthly, yearly, and lifetime purchases only.
+- No billing backend and no custom account server. Digital goods are sold only through **Google Play Billing** and **Apple StoreKit**. expo-iap completes the purchase on the device. A public RevenueCat SDK key, when set, loads localized offerings for the same product ids. Entitlements are checked on the device.
+- No ad networks and no ad SDKs. There are no ads in any tier. Revenue is weekly, monthly, yearly, and lifetime purchases only. OneSignal is initialized only when `EXPO_PUBLIC_ONESIGNAL_APP_ID` is a real App ID. `PENDING` or a missing id does nothing.
 - No cloud APIs. AI subtitles and translation, when they ship in v2, run on the device with open-source models (for example whisper.cpp). Private-folder backup is a local encrypted export/import, not cloud sync. Subtitles come from embedded tracks, local files, and manual import — no OpenSubtitles or other catalog APIs. Casting and LAN streaming, when they ship in v2, use open protocols (DLNA/UPnP, SMB) implemented with open-source code, not the Google Cast SDK or other vendor SDKs.
 - No analytics or crash-reporting SDKs (no Firebase, Sentry, or similar). Logs stay on the device and are not uploaded.
 - No YouTube or social-video downloader (store policy risk), in addition to the API rule.
@@ -239,21 +239,22 @@ Outputs, all wired in `app/app.json`:
 
 ## Paywall setup
 
-The app integrates **expo-iap** (MIT) against Google Play Billing and Apple StoreKit. There is no RevenueCat and no backend. Entitlements are saved on the device. The paywall screen loads prices from the store; if the store returns none, it shows a clear unavailable state and will not pretend a local price is a store price. Buy, restore, cancel, and failure are handled. Auto-renewal is disclosed on the paywall. Capped extras (3 successful M4A exports per day, 10 real private-folder items, Pro-only encrypted export) are gated from Settings and open the paywall when a cap is hit. Failed or cancelled exports are not counted. Stubs are not shipped behind the paywall.
+The app integrates **expo-iap** (MIT) against Google Play Billing and Apple StoreKit. Entitlements are saved on the device. The paywall loads a localized price from RevenueCat offerings when a public SDK key is set, otherwise from the store. Until a live price loads, each plan shows its US list price and the purchase button stays disabled. Buy, restore, cancel, and failure are handled. The 7-day trial and auto-renewal terms are disclosed on the paywall, with Terms of Use and Privacy Policy links. Non-Pro users see that paywall once, immediately after onboarding, and can close it. Capped extras (3 successful M4A exports per day, 10 real private-folder items, Pro-only encrypted export) are gated from Settings and open the paywall when a cap is hit. Failed or cancelled exports are not counted.
 
-Final USD prices (not proposals):
+USD list prices:
 
-| Product id (final) | Type | Price |
-| --- | --- | --- |
-| `playsz_pro_monthly` | Auto-renewing subscription | $2.99 / month |
-| `playsz_pro_yearly` | Auto-renewing subscription | $9.99 / year |
-| `playsz_pro_lifetime` | One-time unlock | $29.99 |
+| Product id | Type | List price | Trial |
+| --- | --- | --- | --- |
+| `playsz_pro_weekly` | Auto-renewing subscription | $2.99 / week | 7 days |
+| `playsz_pro_monthly` | Auto-renewing subscription | $5.99 / month | 7 days |
+| `playsz_pro_yearly` | Auto-renewing subscription | $29.99 / year | 7 days |
+| `playsz_pro_lifetime` | One-time unlock | $39.99 | none |
 
-Suggested regional equivalents (INR, IDR, PHP, AED, SAR) are in [docs/PAYWALL_PLAN.md](docs/PAYWALL_PLAN.md) and are suggestions only.
+Billing approach: **Google Play Billing** and **Apple StoreKit**, through expo-iap. RevenueCat is optional and uses the same product ids. There is no receipt-validation backend. Create the four product ids in Play Console and App Store Connect before a sandbox purchase test. Restore purchases is on the paywall and in Settings.
 
-Billing approach: **Google Play Billing** and **Apple StoreKit only**, through an open-source on-device library such as **expo-iap** or **react-native-iap** when that screen is built. Entitlement checks stay on the device. There is no RevenueCat and no receipt-validation backend. Create the three product ids in Play Console and App Store Connect before wiring the library. A 7-day opt-in trial is planned for the yearly plan only, with a 24-hour local reminder before the first charge. Restore purchases must be visible on the paywall and in Settings.
+OneSignal (`react-native-onesignal` and `onesignal-expo-plugin`) initializes at startup from `EXPO_PUBLIC_ONESIGNAL_APP_ID`, then `extra.oneSignalAppId`. A missing value or `PENDING` is a no-op. The real App ID is not in the repo yet.
 
-Free is the full player with caps on extras (exports and private-folder size). Pro lifts those caps and later unlocks on-device AI subtitles and SMB/DLNA. There are no ads to remove.
+Free is the full player with caps on extras (exports and private-folder size). Pro lifts those caps. There are no ads to remove.
 
 ## Current status and TODOs
 
@@ -265,8 +266,8 @@ Free is the full player with caps on extras (exports and private-folder size). P
 - Publish the `site/` legal pages to the planned GitHub Pages URLs (they 404 until hosted), then set `PENDING_HOSTING` to false in `app/src/constants/legal.ts`. Confirm the postal address before publishing those pages.
 - Replace or extend expo-video with an open-source engine that covers 4K and EAC3/Dolby on mid-range devices; verify lock-in-format playback before advertising it.
 - Finish Settings > Delete my data. Audio export, the private folder, and encrypted export/import already ship (M4A remux and AES-GCM archive via the local `playsz-native` module).
-- Create the three store products and sandbox-test buy, cancel, failure, and restore on a dev-client or store binary.
-- Add the yearly trial reminder once store trials are configured.
+- Create the four store products and sandbox-test buy, cancel, failure, and restore on a dev-client or store binary.
+- Set `EXPO_PUBLIC_ONESIGNAL_APP_ID` when the OneSignal app exists. Until then the value stays `PENDING` and push stays off.
 - Build on-device AI subtitles (v2) and SMB/DLNA (v2) with open-source code only.
 - Capture store screenshots from a real build. Copyright holder is Samay Vashsht. Confirm the Google Play developer name and address before store submit.
 - The EAS project @krosz/openplay and `app/eas.json` profiles already exist. Nothing ships to a store without a Testing E2E Bot PASS.
@@ -299,6 +300,9 @@ Direct dependencies of the Expo app in `app/package.json`. Versions are what the
 | expo-video | 58.0.14 | MIT |
 | expo-video-thumbnails | 58.0.3 | MIT |
 | expo-web-browser | 58.0.8 | MIT |
+| onesignal-expo-plugin | 2.8.1 | MIT |
+| react-native-onesignal | 5.6.0 | MIT |
+| react-native-purchases | 12.0.0 | MIT |
 | react | 19.3.0 | MIT |
 | react-dom | 19.3.0 | MIT |
 | react-native | 0.88.1 | MIT |

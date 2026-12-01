@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,29 +8,48 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ThemeColors } from '@/constants/colors';
 import { LEGAL_URLS, PENDING_HOSTING, hasLegalUrl } from '@/constants/legal';
 import { PLAN_COPY, PLAN_ORDER, type ProductId } from '@/constants/products';
+import { ctaLabel, selectionDisclosure } from '@/lib/offer-copy';
 import { useIapContext } from '@/providers/iap-provider';
 import { useColorSchemeName, useThemedStyles } from '@/theme';
 
-const AUTO_RENEW_IOS = `Subscriptions automatically renew unless you cancel at least 24 hours before the end of the current period. Your Apple ID account will be charged for renewal within 24 hours prior to the end of the current period, at the price shown by the App Store at purchase. You can manage or cancel a subscription in your Apple ID account settings. Lifetime is a one-time purchase and does not renew.`;
+const AUTO_RENEW_IOS = `Weekly, monthly, and yearly include a 7-day free trial for eligible new subscribers, then renew at the price shown for that plan. Payment is charged to your Apple ID at confirmation of purchase, or when the free trial ends. A subscription renews automatically unless you cancel at least 24 hours before the end of the trial or the current period. Your account is charged for renewal within 24 hours before the period ends, at the price shown by the App Store. Manage or cancel in your Apple ID account settings. Any unused part of a free trial is forfeited if you buy another plan. Lifetime is a one-time purchase and does not renew.`;
 
-const AUTO_RENEW_ANDROID = `Subscriptions automatically renew unless you cancel at least 24 hours before the end of the current period. Your Google Play account will be charged for renewal within 24 hours prior to the end of the current period, at the price shown by Google Play at purchase. You can manage or cancel a subscription in your Google Play account settings. Lifetime is a one-time purchase and does not renew.`;
+const AUTO_RENEW_ANDROID = `Weekly, monthly, and yearly include a 7-day free trial for eligible new subscribers, then renew at the price shown for that plan. Payment is charged to your Google Play account at confirmation of purchase, or when the free trial ends. A subscription renews automatically unless you cancel at least 24 hours before the end of the trial or the current period. Your account is charged for renewal within 24 hours before the period ends, at the price shown by Google Play. Manage or cancel in your Google Play account settings. Any unused part of a free trial is forfeited if you buy another plan. Lifetime is a one-time purchase and does not renew.`;
 
 const PRICES_UNAVAILABLE_IOS =
-  'The App Store did not return prices for these plans. Check your connection, then tap Retry. Nothing will be charged until a real store price is shown.';
+  'The App Store has not returned live prices yet. The amounts below are the US list prices. Check your connection, then tap Retry. Nothing is charged until the store confirms a plan.';
 
 const PRICES_UNAVAILABLE_ANDROID =
-  'Google Play did not return prices for these plans. Check your connection, then tap Retry. Nothing will be charged until a real store price is shown.';
+  'Google Play has not returned live prices yet. The amounts below are the US list prices. Check your connection, then tap Retry. Nothing is charged until the store confirms a plan.';
 
 export default function PaywallScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ after?: string | string[] }>();
+  const afterOnboarding = (Array.isArray(params.after) ? params.after[0] : params.after) === 'onboarding';
   const iap = useIapContext();
-  const { refreshProducts } = iap;
+  const { refreshProducts, isPro } = iap;
   const scheme = useColorSchemeName();
   const styles = useThemedStyles(createStyles);
+  const store = Platform.OS === 'ios' ? 'apple' : 'google';
+  const selected = iap.offerFor(iap.selectedId);
 
   useEffect(() => {
     void refreshProducts();
   }, [refreshProducts]);
+
+  useEffect(() => {
+    if (afterOnboarding && isPro) {
+      router.replace('/');
+    }
+  }, [afterOnboarding, isPro, router]);
+
+  const close = () => {
+    if (afterOnboarding || !router.canGoBack()) {
+      router.replace('/');
+      return;
+    }
+    router.back();
+  };
 
   const openLegal = async (kind: 'terms' | 'privacy') => {
     const url = LEGAL_URLS[kind];
@@ -44,7 +63,7 @@ export default function PaywallScreen() {
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']} testID="paywall-screen">
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <View style={styles.topBar}>
-        <Pressable testID="paywall-close" onPress={() => router.back()} hitSlop={12}>
+        <Pressable testID="paywall-close" onPress={close} hitSlop={12} accessibilityRole="button">
           <Text style={styles.close}>Close</Text>
         </Pressable>
         <Text style={styles.topTitle} testID="paywall-title">Playsz Pro</Text>
@@ -89,27 +108,34 @@ export default function PaywallScreen() {
 
         <View style={styles.plans}>
           {PLAN_ORDER.map((id: ProductId) => {
-            const copy = PLAN_COPY[id];
-            const price = iap.priceLabel(id);
-            const selected = iap.selectedId === id;
-            const available = iap.productAvailable(id);
+            const plan = PLAN_COPY[id];
+            const offer = iap.offerFor(id);
+            const selectedPlan = iap.selectedId === id;
             return (
               <Pressable
                 key={id}
                 testID={`paywall-plan-${id}`}
                 onPress={() => iap.setSelectedId(id)}
-                style={[styles.plan, selected && styles.planSelected]}
+                style={[styles.plan, selectedPlan && styles.planSelected]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: selectedPlan }}
               >
                 <View style={styles.planHeader}>
-                  <Text style={styles.planTitle}>{copy.title}</Text>
-                  {copy.badge ? (
-                    <Text style={styles.badge}>{copy.badge}</Text>
+                  <Text style={styles.planTitle}>{plan.title}</Text>
+                  {plan.badge ? (
+                    <Text style={styles.badge}>{plan.badge}</Text>
                   ) : null}
                 </View>
                 <Text style={styles.planPrice} testID={`paywall-price-${id}`}>
-                  {available && price ? price : 'Unavailable from the store'}
+                  {offer.copy.price}
                 </Text>
-                <Text style={styles.planPeriod}>{copy.period}</Text>
+                <Text style={styles.planPeriod} testID={`paywall-trial-${id}`}>
+                  {offer.copy.headline}
+                </Text>
+                <Text style={styles.planPeriod}>{offer.copy.note}</Text>
+                {!offer.live ? (
+                  <Text style={styles.planFallback}>US list price until the store price loads</Text>
+                ) : null}
               </Pressable>
             );
           })}
@@ -132,11 +158,15 @@ export default function PaywallScreen() {
               ? 'Already unlocked'
               : iap.busy
                 ? 'Working'
-                : iap.productAvailable(iap.selectedId)
-                  ? `Continue with ${PLAN_COPY[iap.selectedId].title}`
+                : selected.available
+                  ? ctaLabel(iap.selectedId, selected.copy)
                   : 'Selected plan unavailable'}
           </Text>
         </Pressable>
+
+        <Text style={styles.selection} testID="paywall-selection">
+          {selectionDisclosure(iap.selectedId, selected.copy, store)}
+        </Text>
 
         <Pressable
           testID="paywall-restore"
@@ -147,21 +177,23 @@ export default function PaywallScreen() {
           <Text style={styles.secondaryLabel}>Restore purchases</Text>
         </Pressable>
 
-        <Text style={styles.disclosure}>{Platform.OS === 'ios' ? AUTO_RENEW_IOS : AUTO_RENEW_ANDROID}</Text>
+        <Text style={styles.disclosure} testID="paywall-disclosure">
+          {Platform.OS === 'ios' ? AUTO_RENEW_IOS : AUTO_RENEW_ANDROID}
+        </Text>
 
         {hasLegalUrl('terms') || hasLegalUrl('privacy') ? (
           <View style={styles.legalRow}>
             {hasLegalUrl('terms') ? (
-              <Pressable onPress={() => void openLegal('terms')}>
-                <Text style={styles.legalLink}>Terms</Text>
+              <Pressable testID="paywall-terms" onPress={() => void openLegal('terms')}>
+                <Text style={styles.legalLink}>Terms of Use</Text>
               </Pressable>
             ) : null}
             {hasLegalUrl('terms') && hasLegalUrl('privacy') ? (
               <Text style={styles.legalDot}>·</Text>
             ) : null}
             {hasLegalUrl('privacy') ? (
-              <Pressable onPress={() => void openLegal('privacy')}>
-                <Text style={styles.legalLink}>Privacy</Text>
+              <Pressable testID="paywall-privacy" onPress={() => void openLegal('privacy')}>
+                <Text style={styles.legalLink}>Privacy Policy</Text>
               </Pressable>
             ) : null}
           </View>
@@ -245,7 +277,8 @@ const createStyles = (c: ThemeColors) =>
     fontWeight: '800',
   },
   planPrice: { color: c.text, fontSize: 20, fontWeight: '800' },
-  planPeriod: { color: c.textMuted, fontSize: 13 },
+  planPeriod: { color: c.textMuted, fontSize: 13, lineHeight: 18 },
+  planFallback: { color: c.textMuted, fontSize: 11, lineHeight: 16 },
   message: { color: c.danger, fontSize: 14, lineHeight: 20 },
   cta: {
     backgroundColor: c.accent,
@@ -257,6 +290,7 @@ const createStyles = (c: ThemeColors) =>
   ctaLabel: { color: c.accentDim, fontWeight: '800', fontSize: 16 },
   secondary: { alignItems: 'center', paddingVertical: 8 },
   secondaryLabel: { color: c.accent, fontWeight: '700', fontSize: 15 },
+  selection: { color: c.text, fontSize: 13, lineHeight: 18 },
   disclosure: { color: c.textMuted, fontSize: 12, lineHeight: 18 },
   legalRow: { flexDirection: 'row', justifyContent: 'center', gap: 10, alignItems: 'center' },
   legalLink: { color: c.accent, fontWeight: '700', fontSize: 14 },

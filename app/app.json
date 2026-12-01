@@ -15,13 +15,17 @@
         "NSPhotoLibraryUsageDescription": "Playsz needs access to your video library so you can play videos stored on this device.",
         "NSPhotoLibraryAddUsageDescription": "Playsz can save exported videos to your library when you choose to export a file.",
         "UIBackgroundModes": [
-          "audio"
+          "audio",
+          "remote-notification"
         ],
         "CFBundleDisplayName": "Playsz",
         "CFBundleName": "Playsz",
         "NSFaceIDUsageDescription": "Playsz uses Face ID to lock and unlock your private folder."
       },
       "appleTeamId": "PGLT2QZX88",
+      "entitlements": {
+        "aps-environment": "production"
+      },
       "buildNumber": "5",
       "privacyManifests": {
         "NSPrivacyTracking": false,
@@ -66,6 +70,13 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      [
+        "onesignal-expo-plugin",
+        {
+          "mode": "production",
+          "disableLocation": true
+        }
+      ],
       "expo-router",
       [
         "expo-splash-screen",
@@ -118,7 +129,8 @@
       "eas": {
         "projectId": "102274b2-1330-4a79-b23a-b6ddfbdd87c4"
       },
-      "privacyPolicyUrl": "https://samayhuf-star.github.io/app-legal/playsz/privacy.html"
+      "privacyPolicyUrl": "https://samayhuf-star.github.io/app-legal/playsz/privacy.html",
+      "oneSignalAppId": "PENDING"
     },
     "owner": "krosz",
     "description": "Playsz is an offline video player with no ads and a private folder locked by Face ID."
