@@ -7,6 +7,19 @@ name: Open the paywall
 - tapOn:
     id: "player-back"
     optional: true
+- runFlow:
+    when:
+      visible:
+        id: "onboarding-screen"
+    commands:
+      - tapOn:
+          id: "onboarding-skip"
+      - extendedWaitUntil:
+          visible:
+            id: "paywall-screen"
+          timeout: 10000
+      - tapOn:
+          id: "paywall-close"
 - extendedWaitUntil:
     visible:
       id: "library-paywall-button"

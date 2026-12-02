@@ -68,7 +68,7 @@ Statuses below are based on the real repo state, not on intended product.
 
 1. Name and bundle ID are confirmed (Playsz - All In One Player; Android `com.allinone.videoplayer`, iOS `com.samayvashsht.playsz`).
 2. Replace the `Postal address: pending` placeholder on the `site/` privacy, terms, and home pages with a confirmed address (blocker before publishing; do not invent one). Then host those pages at the planned GitHub Pages URLs (`https://samayhuf-star.github.io/app-legal/playsz/…`) and set `PENDING_HOSTING` to false. The in-app links will 404 until that hosting is done. Copyright holder and grievance officer is Samay Vashsht (email only, no phone). Confirm the Google Play developer name and address before store submit.
-3. Create the three store products (`playsz_pro_monthly`, `playsz_pro_yearly`, `playsz_pro_lifetime`). The EAS project @krosz/openplay already exists; produce Android and iOS builds from a stated (post-rename) commit for QA.
+3. Create the four store products (`playsz_pro_weekly`, `playsz_pro_monthly`, `playsz_pro_yearly`, `playsz_pro_lifetime`). The EAS project @krosz/openplay already exists; produce Android and iOS builds from a stated (post-rename) commit for QA.
 4. Sandbox-purchase the paywall (buy, cancel, failure, restore, persistence).
 5. Capture store screenshots from those builds; file the age rating; drop or prove any unverified playback claims.
 6. Hand the builds and listing drafts to Testing E2E Bot and wait for PASS.

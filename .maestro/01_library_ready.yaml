@@ -21,6 +21,22 @@ name: Library ready after cold launch
 - tapOn:
     id: "library-grant-access"
     optional: true
+# Fresh installs finish onboarding, then close the paywall, before the library.
+- waitForAnimationToEnd:
+    timeout: 2000
+- runFlow:
+    when:
+      visible:
+        id: "onboarding-screen"
+    commands:
+      - tapOn:
+          id: "onboarding-skip"
+      - extendedWaitUntil:
+          visible:
+            id: "paywall-screen"
+          timeout: 10000
+      - tapOn:
+          id: "paywall-close"
 - extendedWaitUntil:
     visible:
       id: "library-title"

@@ -3,8 +3,9 @@ name: Assert StoreKit prices are visible
 ---
 - assertVisible:
     id: "paywall-screen"
-# displayPrice from the StoreKit config should be $2.99 / $9.99 / $29.99
-# (storefront USA). Accept the amount with or without a dollar sign.
+# Localized StoreKit prices: $2.99 / $5.99 / $29.99 / $39.99 (storefront USA).
+- assertVisible:
+    id: "paywall-price-playsz_pro_weekly"
 - assertVisible:
     id: "paywall-price-playsz_pro_monthly"
 - assertVisible:
@@ -12,5 +13,6 @@ name: Assert StoreKit prices are visible
 - assertVisible:
     id: "paywall-price-playsz_pro_lifetime"
 - assertVisible: ".*2\\.99.*"
-- assertVisible: ".*9\\.99.*"
+- assertVisible: ".*5\\.99.*"
 - assertVisible: ".*29\\.99.*"
+- assertVisible: ".*39\\.99.*"

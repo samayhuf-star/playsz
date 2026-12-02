@@ -12,6 +12,12 @@ name: Attempt a StoreKit test purchase of the yearly plan
     text: "Subscribe"
     optional: true
 - tapOn:
+    text: "Start Trial"
+    optional: true
+- tapOn:
+    text: "Start Free Trial"
+    optional: true
+- tapOn:
     text: "Purchase"
     optional: true
 - tapOn:
