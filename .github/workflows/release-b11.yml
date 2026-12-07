@@ -1,6 +1,6 @@
-# Playsz 1.0 (11): 4.3(a) vault resubmit.: simulator QA screenshots + TestFlight archive on free GitHub Mac runners.
+# Playsz 1.0 (12): 4.3(a) vault resubmit.: simulator QA screenshots + TestFlight archive on free GitHub Mac runners.
 # No EAS cloud build. Never merge this branch to main.
-name: Playsz release 1.0 build 11
+name: Playsz release 1.0 build 12
 
 on:
   push:
@@ -79,24 +79,24 @@ jobs:
             xcrun simctl install "$UDID" "$APP"
             mkdir -p "out/$LABEL"
             echo "$DEVNAME" > "out/$LABEL/device.txt"
-            xcrun simctl launch "$UDID" com.samayvashsht.playsz; sleep 8
-            xcrun simctl io "$UDID" screenshot "out/$LABEL/01-first-launch.png"
-            xcrun simctl privacy "$UDID" grant photos com.samayvashsht.playsz || true
-            for route in onboarding paywall settings private-folder ""; do
-              xcrun simctl openurl "$UDID" "openplay:///$route" || true; sleep 5
-              xcrun simctl io "$UDID" screenshot "out/$LABEL/route-$(echo "${route:-home}" | tr -c 'a-z0-9\n' '_').png" || true
-            done
+            for f in "$GITHUB_WORKSPACE"/.maestro/media/*.mp4; do xcrun simctl addmedia "$UDID" "$f" || true; done
+            # Enrol Face ID in the simulator so the vault lock prompt can be matched
             xcrun simctl spawn "$UDID" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1 || true
             xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit.enrollmentChanged || true
-            xcrun simctl openurl "$UDID" "openplay:///private-folder" || true; sleep 4
-            xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match || true; sleep 4
-            xcrun simctl io "$UDID" screenshot "out/$LABEL/route-vault-unlocked.png" || true
-            ( cd "out/$LABEL" && maestro --device "$UDID" test "$GITHUB_WORKSPACE/.maestro/05_paywall_open.yaml" > maestro-paywall.log 2>&1; echo "exit $?" >> maestro-paywall.log ) || true
-            xcrun simctl io "$UDID" screenshot "out/$LABEL/60-after-maestro.png" || true
+            sleep 3
+            cd "out/$LABEL"
+            M="$GITHUB_WORKSPACE/.maestro"
+            maestro --device "$UDID" test "$M/shots_a.yaml" > maestro-a.log 2>&1; echo "A exit $?" >> maestro-a.log
+            xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match || true
+            sleep 3
+            xcrun simctl io "$UDID" screenshot 06b-after-faceid-match.png || true
+            maestro --device "$UDID" test "$M/shots_b.yaml" > maestro-b.log 2>&1; echo "B exit $?" >> maestro-b.log
+            maestro --device "$UDID" test "$M/shots_c.yaml" > maestro-c.log 2>&1; echo "C exit $?" >> maestro-c.log
             xcrun simctl terminate "$UDID" com.samayvashsht.playsz || true
             xcrun simctl privacy "$UDID" revoke photos com.samayvashsht.playsz || true
-            xcrun simctl launch "$UDID" com.samayvashsht.playsz; sleep 6
-            xcrun simctl io "$UDID" screenshot "out/$LABEL/70-photos-denied.png" || true
+            maestro --device "$UDID" test "$M/shots_d.yaml" > maestro-d.log 2>&1; echo "D exit $?" >> maestro-d.log
+            tail -n 3 maestro-a.log maestro-b.log maestro-c.log maestro-d.log || true
+            cd "$GITHUB_WORKSPACE/app"
             xcrun simctl shutdown "$UDID" || true
           done
           find out -name '*.png' | wc -l
@@ -120,7 +120,7 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      BUILD_NUMBER: "11"
+      BUILD_NUMBER: "12"
     steps:
       - uses: actions/checkout@v4
       - name: Check secrets

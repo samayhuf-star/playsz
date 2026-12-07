@@ -190,7 +190,7 @@ export default function SettingsScreen() {
             <Text style={styles.secondaryLabel}>Export a video to audio</Text>
           </Pressable>
           <Text style={styles.cardBody}>
-            Private folder: {isPro ? 'unlimited' : `${folder.count} of ${folder.cap} items`}.
+            Vault: {isPro ? 'unlimited' : `${folder.count} of ${folder.cap} items`}.
             Files are copied into app-private storage and locked with Face ID or your passcode. The cap uses the real item count.
           </Text>
           <Pressable
@@ -198,13 +198,13 @@ export default function SettingsScreen() {
             disabled={busy}
             onPress={() => void onAddPrivate()}
           >
-            <Text style={styles.secondaryLabel}>Add to private folder</Text>
+            <Text style={styles.secondaryLabel}>Add videos to the vault</Text>
           </Pressable>
           <Pressable
             style={styles.secondary}
             onPress={() => router.push('/private-folder')}
           >
-            <Text style={styles.secondaryLabel}>Open private folder</Text>
+            <Text style={styles.secondaryLabel}>Open the vault</Text>
           </Pressable>
           <Pressable
             style={styles.secondary}

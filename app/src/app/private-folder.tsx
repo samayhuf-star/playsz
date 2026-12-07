@@ -5,11 +5,17 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { ThemeColors } from '@/constants/colors';
+import { VideoPickerModal } from '@/components/video-picker-modal';
 import { VideoThumb } from '@/components/video-thumb';
 import { formatBytes } from '@/lib/format';
+import { markLibraryChanged } from '@/lib/library';
+import { useIapContext } from '@/providers/iap-provider';
 import { unlockPrivateFolder, usePrivateUnlocked } from '@/lib/private-lock';
 import { getResumeFractions } from '@/lib/resume-position';
 import {
+  addPrivateItem,
+  canAddPrivateItem,
+  deleteOriginalsFromLibrary,
   listPrivateItems,
   privateCacheId,
   privateItemUri,
@@ -33,6 +39,9 @@ export default function PrivateFolderScreen() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authNote, setAuthNote] = useState<string | null>(null);
   const unlocked = usePrivateUnlocked();
+  const { isPro } = useIapContext();
+  const [picking, setPicking] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   const reload = useCallback(async () => {
     const next = await listPrivateItems();
@@ -84,11 +93,11 @@ export default function PrivateFolderScreen() {
           <Pressable onPress={() => router.back()} hitSlop={12}>
             <Text style={styles.back}>Back</Text>
           </Pressable>
-          <Text style={styles.topTitle}>Private folder</Text>
+          <Text style={styles.topTitle}>Private Vault</Text>
           <View style={styles.backSpacer} />
         </View>
         <View style={styles.lockedBox}>
-          <Text style={styles.messageTitle}>Private folder is locked</Text>
+          <Text style={styles.messageTitle}>Your vault is locked</Text>
           <Text style={styles.messageBody}>
             Unlock with Face ID, Touch ID, fingerprint or your device passcode. It locks
             again whenever Playsz goes to the background.
@@ -109,7 +118,7 @@ export default function PrivateFolderScreen() {
   const onRestore = async (item: PrivateItem) => {
     try {
       await restorePrivateItemToLibrary(item);
-      setNote(`Restored ${item.filename} to the media library. It is still in the private folder.`);
+      setNote(`Restored ${item.filename} to the media library. It is also still in the vault.`);
     } catch (err) {
       setNote(err instanceof Error ? err.message : 'Could not restore that file.');
     }
@@ -117,8 +126,8 @@ export default function PrivateFolderScreen() {
 
   const onRemove = (item: PrivateItem) => {
     Alert.alert(
-      'Remove from private folder?',
-      `${item.filename} will be deleted from app-private storage. Restore it to the library first if you still want a copy there.`,
+      'Remove from the vault?',
+      `${item.filename} will be deleted from the vault. Restore it to the library first if you still want a copy there.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -128,12 +137,74 @@ export default function PrivateFolderScreen() {
             void (async () => {
               const result = await removePrivateItem(item.id);
               setItems(await listPrivateItems());
-              setNote(`Removed. The folder now has ${result.count} item(s).`);
+              setNote(`Removed. The vault now has ${result.count} item(s).`);
             })();
           },
         },
       ]
     );
+  };
+
+  const onAddVideos = async () => {
+    const allowed = await canAddPrivateItem(isPro);
+    if (!allowed.allowed) {
+      setNote(`The free vault holds ${allowed.cap} videos. Unlock Pro for an unlimited vault.`);
+      router.push('/paywall');
+      return;
+    }
+    setPicking(true);
+  };
+
+  const onPickVideo = (video: { id?: string; uri: string; title: string }) => {
+    setPicking(false);
+    void (async () => {
+      setAdding(true);
+      try {
+        const result = await addPrivateItem({
+          sourceUri: video.uri,
+          filename: video.title,
+          sourceAssetId: video.id,
+          isPro,
+        });
+        if (!result.allowed) {
+          setNote(`The free vault holds ${result.cap} videos. Unlock Pro for an unlimited vault.`);
+          router.push('/paywall');
+          return;
+        }
+        setItems(await listPrivateItems());
+        const addedNote = `Added ${video.title} to the vault (${result.count} of ${result.cap}).`;
+        setNote(addedNote);
+        if (result.verified && video.id) {
+          Alert.alert(
+            'Delete the original from Photos?',
+            'The video is now in your vault. Deleting removes the original from your photo library (iOS keeps it in Recently Deleted for 30 days). The vault copy stays either way.',
+            [
+              { text: 'Keep', style: 'cancel' },
+              {
+                text: 'Delete',
+                style: 'destructive',
+                onPress: () => {
+                  void (async () => {
+                    const res = await deleteOriginalsFromLibrary([video.id as string]);
+                    if (res.status === 'deleted') {
+                      markLibraryChanged();
+                      setNote(`${addedNote} Deleted the original from Photos.`);
+                    } else {
+                      setNote(`${addedNote} ${res.message}`);
+                    }
+                  })();
+                },
+              },
+            ],
+            { cancelable: true }
+          );
+        }
+      } catch (err) {
+        setNote(err instanceof Error ? err.message : 'Could not add that video.');
+      } finally {
+        setAdding(false);
+      }
+    })();
   };
 
   return (
@@ -143,8 +214,10 @@ export default function PrivateFolderScreen() {
         <Pressable onPress={() => router.back()} hitSlop={12}>
           <Text style={styles.back}>Back</Text>
         </Pressable>
-        <Text style={styles.topTitle}>Private folder</Text>
-        <View style={styles.backSpacer} />
+        <Text style={styles.topTitle}>Private Vault</Text>
+        <Pressable testID="vault-add" onPress={() => void onAddVideos()} disabled={adding} hitSlop={12}>
+          <Text style={styles.addLabel}>{adding ? 'Adding' : 'Add videos'}</Text>
+        </Pressable>
       </View>
       {note ? <Text style={styles.note}>{note}</Text> : null}
       <FlatList
@@ -153,10 +226,10 @@ export default function PrivateFolderScreen() {
         contentContainerStyle={items.length === 0 ? styles.emptyList : styles.list}
         ListEmptyComponent={
           <View style={styles.message}>
-            <Text style={styles.messageTitle}>No private items yet</Text>
+            <Text style={styles.messageTitle}>Your vault is empty</Text>
             <Text style={styles.messageBody}>
-              Use Settings to copy a video into app-private storage. The free
-              cap counts the real items in this folder.
+              Tap Add videos to move a video into the vault. The free vault
+              holds 10 videos.
             </Text>
           </View>
         }
@@ -187,6 +260,12 @@ export default function PrivateFolderScreen() {
           </View>
         )}
       />
+      <VideoPickerModal
+        visible={picking}
+        title="Add a video to the vault"
+        onClose={() => setPicking(false)}
+        onPick={onPickVideo}
+      />
     </SafeAreaView>
   );
 }
@@ -202,6 +281,7 @@ const createStyles = (c: ThemeColors) =>
     },
     back: { color: c.accent, fontWeight: '700', width: 64 },
     backSpacer: { width: 64 },
+    addLabel: { color: c.accent, fontWeight: '700', textAlign: 'right', width: 84 },
     topTitle: {
       flex: 1,
       color: c.text,

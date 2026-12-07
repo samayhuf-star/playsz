@@ -1,0 +1,18 @@
+appId: com.samayvashsht.playsz
+name: Shots C - relaunch to library, settings
+---
+- launchApp:
+    appId: com.samayvashsht.playsz
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "library-title"
+    timeout: 25000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: 11-home-library
+- tapOn:
+    id: "library-settings-button"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 12-settings

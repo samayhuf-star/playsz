@@ -1,0 +1,23 @@
+appId: com.samayvashsht.playsz
+name: Shots B - unlocked vault, add a video
+---
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 07-vault-unlocked-empty
+- tapOn:
+    id: "vault-add"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: 08-vault-picker
+- tapOn:
+    text: "Beach_Trip.*"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 09-after-add-prompt
+- tapOn:
+    text: "Keep"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 10-vault-with-video

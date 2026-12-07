@@ -1,0 +1,9 @@
+appId: com.samayvashsht.playsz
+name: Shots D - Photos permission denied
+---
+- launchApp:
+    appId: com.samayvashsht.playsz
+    stopApp: true
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: 13-photos-denied-home

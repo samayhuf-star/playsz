@@ -11,19 +11,19 @@ import { useColorSchemeName, useThemedStyles } from '@/theme';
 
 const SLIDES = [
   {
-    key: 'library',
-    title: 'Play what is already on this phone',
-    body: 'Playsz opens videos stored on this device. The player stays free, including playback, resume, and subtitles.',
+    key: 'vault',
+    title: 'Hide videos behind Face ID',
+    body: 'Playsz is a private video vault. Move personal videos into a vault that opens only with Face ID or your passcode.',
   },
   {
     key: 'offline',
-    title: 'No ads. Your files stay yours',
-    body: 'Nothing is uploaded. Playback works offline, and your videos stay in standard formats.',
+    title: 'Out of Photos, off the cloud',
+    body: 'Vaulted videos are kept in private storage on this device. No account, no ads, and nothing is uploaded.',
   },
   {
-    key: 'private',
-    title: 'A private folder, when you want one',
-    body: 'Lock copied videos with Face ID or your passcode. Free includes a capped folder. Pro lifts that cap and the export cap.',
+    key: 'player',
+    title: 'A player for what you hide',
+    body: 'Watch inside the vault with speed, loop, A-B repeat, subtitles and picture in picture. The free vault holds 10 videos; Pro lifts the cap.',
   },
 ] as const;
 

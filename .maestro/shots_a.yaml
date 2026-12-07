@@ -1,0 +1,43 @@
+appId: com.samayvashsht.playsz
+name: Shots A - onboarding to vault unlock prompt
+---
+- launchApp:
+    appId: com.samayvashsht.playsz
+    clearState: true
+    stopApp: true
+    permissions:
+      photos: allow
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-screen"
+    timeout: 30000
+- takeScreenshot: 01-onboarding-1
+- tapOn:
+    id: "onboarding-next"
+- takeScreenshot: 02-onboarding-2
+- tapOn:
+    id: "onboarding-next"
+- takeScreenshot: 03-onboarding-3
+- tapOn:
+    id: "onboarding-next"
+- extendedWaitUntil:
+    visible:
+      id: "paywall-screen"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: 04-paywall
+- tapOn:
+    id: "paywall-close"
+- extendedWaitUntil:
+    visible:
+      id: "library-title"
+    timeout: 25000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: 05-home-vault-card
+- tapOn:
+    id: "home-open-vault"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 06-vault-locked-prompt

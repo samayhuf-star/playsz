@@ -334,7 +334,7 @@ export default function HomeScreen() {
           <Text style={styles.vaultIcon}>🔒</Text>
           <View style={styles.vaultBody}>
             <Text style={styles.vaultTitle}>Private Vault</Text>
-            <Text style={styles.vaultMeta}>Hide videos behind Face ID · kept encrypted on this device</Text>
+            <Text style={styles.vaultMeta}>Hide videos behind Face ID · kept private on this device</Text>
           </View>
           <Text style={styles.vaultChevron}>›</Text>
         </Pressable>

@@ -26,7 +26,7 @@
       "entitlements": {
         "aps-environment": "production"
       },
-      "buildNumber": "11",
+      "buildNumber": "12",
       "privacyManifests": {
         "NSPrivacyTracking": false,
         "NSPrivacyTrackingDomains": [],
