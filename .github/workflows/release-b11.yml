@@ -1,0 +1,227 @@
+# Playsz 1.0 (11): 4.3(a) vault resubmit.: simulator QA screenshots + TestFlight archive on free GitHub Mac runners.
+# No EAS cloud build. Never merge this branch to main.
+name: Playsz release 1.0 build 11
+
+on:
+  push:
+    branches:
+      - 'fix/4.3a-vault-resubmit'
+  workflow_dispatch:
+
+env:
+  EXPO_NO_TELEMETRY: "1"
+  CI: "1"
+  EXPO_PUBLIC_ONESIGNAL_APP_ID: "09e2e27b-cd50-451f-bba2-a0d2c0d2136c"
+
+jobs:
+  simulator:
+    if: ${{ !contains(github.event.head_commit.message, '[tf-only]') }}
+    runs-on: macos-26
+    timeout-minutes: 110
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          for x in 26.6 26.5 26.4.1 26.4; do if [ -d /Applications/Xcode_$x.app ]; then sudo xcode-select -s /Applications/Xcode_$x.app; break; fi; done
+          xcodebuild -version
+          xcrun simctl list devicetypes | grep -i iphone
+          xcrun simctl list runtimes
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - run: npm ci --no-audit --no-fund
+      - name: Prebuild
+        run: npx expo prebuild -p ios --non-interactive
+      - name: Build for simulator
+        run: |
+          set -euo pipefail
+          cd ios
+          WS="$(ls -d *.xcworkspace | head -1)"; SCHEME="$(basename "$WS" .xcworkspace)"
+          echo "Scheme $SCHEME"
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$GITHUB_WORKSPACE/ios-build" \
+            CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/simbuild.log" 2>&1 || { grep -E "error:" "$RUNNER_TEMP/simbuild.log" | head -40; tail -60 "$RUNNER_TEMP/simbuild.log"; exit 1; }
+          tail -5 "$RUNNER_TEMP/simbuild.log"
+      - name: Walk the app on SE, 6.9-inch and 6.5-inch simulators
+        run: |
+          set +e
+          APP="$(find "$GITHUB_WORKSPACE/ios-build/Build/Products" -maxdepth 2 -type d -name '*.app' | head -1)"
+          echo "App: $APP"
+          RT="$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;r=[x for x in json.load(sys.stdin)["runtimes"] if x["platform"]=="iOS" and x["isAvailable"]];print(sorted(r,key=lambda x:[int(p) for p in x["version"].split(".")])[-1]["identifier"])')"
+          echo "Runtime $RT"
+          mkdir -p out
+          for spec in "pro-max-6.9|iPhone 17 Pro Max,iPhone 16 Pro Max|yes" "pro-max-6.5|iPhone 11 Pro Max,iPhone XS Max|no" "se-small|iPhone SE (3rd generation),iPhone SE (2nd generation),iPhone 16e|no"; do
+            LABEL="${spec%%|*}"; rest="${spec#*|}"; NAMES="${rest%%|*}"; PUSH="${rest##*|}"
+            DT=""
+            IFS=',' read -ra arr <<< "$NAMES"
+            for n in "${arr[@]}"; do
+              DT="$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x['identifier'] for x in json.load(sys.stdin)['devicetypes'] if x['name']=='$n'];print(d[0] if d else '')")"
+              if [ -n "$DT" ]; then DEVNAME="$n"; break; fi
+            done
+            if [ -z "$DT" ]; then echo "::warning::no device type for $LABEL"; continue; fi
+            UDID="$(xcrun simctl create "pz-$LABEL" "$DT" "$RT")" || { echo "::warning::create failed $LABEL ($DEVNAME)"; continue; }
+            echo "== $LABEL -> $DEVNAME $UDID"
+            xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+            xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+            xcrun simctl install "$UDID" "$APP"
+            mkdir -p "out/$LABEL"
+            echo "$DEVNAME" > "out/$LABEL/device.txt"
+            xcrun simctl launch "$UDID" com.samayvashsht.playsz; sleep 8
+            xcrun simctl io "$UDID" screenshot "out/$LABEL/01-first-launch.png"
+            xcrun simctl privacy "$UDID" grant photos com.samayvashsht.playsz || true
+            for route in onboarding paywall settings private-folder ""; do
+              xcrun simctl openurl "$UDID" "openplay:///$route" || true; sleep 5
+              xcrun simctl io "$UDID" screenshot "out/$LABEL/route-$(echo "${route:-home}" | tr -c 'a-z0-9\n' '_').png" || true
+            done
+            ( cd "out/$LABEL" && maestro --device "$UDID" test "$GITHUB_WORKSPACE/.maestro/05_paywall_open.yaml" > maestro-paywall.log 2>&1; echo "exit $?" >> maestro-paywall.log ) || true
+            xcrun simctl io "$UDID" screenshot "out/$LABEL/60-after-maestro.png" || true
+            xcrun simctl terminate "$UDID" com.samayvashsht.playsz || true
+            xcrun simctl privacy "$UDID" revoke photos com.samayvashsht.playsz || true
+            xcrun simctl launch "$UDID" com.samayvashsht.playsz; sleep 6
+            xcrun simctl io "$UDID" screenshot "out/$LABEL/70-photos-denied.png" || true
+            xcrun simctl shutdown "$UDID" || true
+          done
+          find out -name '*.png' | wc -l
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playsz-sim-qa-1.0-b11
+          path: |
+            app/out
+            ~/.maestro/tests
+          if-no-files-found: warn
+
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 110
+    defaults:
+      run:
+        working-directory: app
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      BUILD_NUMBER: "11"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check secrets
+        run: |
+          for n in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do [ -n "${!n}" ] || { echo "::error::missing $n"; exit 1; }; done
+      - name: Select Xcode
+        run: |
+          for x in 26.6 26.5 26.4.1 26.4; do if [ -d /Applications/Xcode_$x.app ]; then sudo xcode-select -s /Applications/Xcode_$x.app; break; fi; done
+          xcodebuild -version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Drop the OneSignal notification extension, keep push entitlement
+        run: |
+          node -e '
+            const fs=require("fs");const a=JSON.parse(fs.readFileSync("app.json","utf8"));
+            a.expo.plugins=a.expo.plugins.filter(p=>!(p==="onesignal-expo-plugin"||(Array.isArray(p)&&p[0]==="onesignal-expo-plugin")));
+            a.expo.ios.entitlements=Object.assign({},a.expo.ios.entitlements,{"aps-environment":"production"});
+            a.expo.ios.infoPlist=Object.assign({},a.expo.ios.infoPlist,{UIBackgroundModes:["audio","remote-notification"]});
+            a.expo.ios.buildNumber=process.env.BUILD_NUMBER;
+            fs.writeFileSync("app.json",JSON.stringify(a,null,2));'
+      - name: Prebuild
+        run: npx expo prebuild -p ios --clean --non-interactive
+      - name: Write ASC key
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"; printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+      - name: Archive
+        run: |
+          set -o pipefail
+          WS=$(ls -d ios/*.xcworkspace | head -1); SCHEME=$(basename "$WS" .xcworkspace)
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "ios/$SCHEME/Info.plist"
+          xcodebuild archive -workspace "$WS" -scheme "$SCHEME" -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" > "$RUNNER_TEMP/archive.log" 2>&1 || {
+              grep -E "error:|Signing|provisioning" "$RUNNER_TEMP/archive.log" | sort -u | head -n 60; tail -n 60 "$RUNNER_TEMP/archive.log"; exit 1; }
+          tail -n 10 "$RUNNER_TEMP/archive.log"
+      - name: Install distribution cert and profile
+        env:
+          DIST_P12_B64: ${{ secrets.DIST_P12_B64 }}
+          DIST_P12_PASS: ${{ secrets.DIST_P12_PASS }}
+          MW_PROFILE_B64: ${{ secrets.PLAYSZ_PROFILE_B64 }}
+        run: |
+          set -euo pipefail
+          KC="$RUNNER_TEMP/sign.keychain-db"; KP="$(uuidgen)"
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          echo "$DIST_P12_B64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -P "$DIST_P12_PASS" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KC"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$MW_PROFILE_B64" | base64 --decode > "$RUNNER_TEMP/mw.mobileprovision"
+          UUID=$(security cms -D -i "$RUNNER_TEMP/mw.mobileprovision" | plutil -extract UUID raw -)
+          cp "$RUNNER_TEMP/mw.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+          echo "PROFILE_UUID=$UUID" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/dist.p12"
+      - name: Export IPA (manual signing)
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict>
+              <key>com.samayvashsht.playsz</key><string>${PROFILE_UUID}</string>
+            </dict>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" 2>&1 | tail -n 40
+          ls -la "$RUNNER_TEMP/export"
+      - name: Upload to TestFlight
+        run: |
+          set -o pipefail
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          cp "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" "$HOME/.appstoreconnect/private_keys/"
+          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa | head -1)
+          xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tail -n 30
+          rm -rf "$HOME/.appstoreconnect/private_keys"
+      - name: Save Info.plist and entitlements
+        if: always()
+        run: |
+          mkdir -p meta
+          A="$RUNNER_TEMP/app.xcarchive/Products/Applications"
+          [ -d "$A" ] && for app in "$A"/*.app; do plutil -convert xml1 -o meta/Info.plist "$app/Info.plist"; codesign -d --entitlements :- "$app" > meta/entitlements.plist 2>/dev/null; find "$app" -name 'PrivacyInfo.xcprivacy' > meta/privacy-manifests.txt; done || true
+          git rev-parse HEAD > meta/commit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playsz-tf-meta-1.0-b11
+          path: app/meta
+      - name: Remove key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
