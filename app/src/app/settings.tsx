@@ -246,7 +246,7 @@ export default function SettingsScreen() {
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>About</Text>
-          <Text style={styles.cardBody}>Playsz - All In One Player</Text>
+          <Text style={styles.cardBody}>Playsz: Private Video Vault</Text>
           <Text style={styles.cardBody}>© 2026 Samay Vashsht</Text>
         </View>
 

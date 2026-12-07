@@ -421,7 +421,7 @@ export default function HomeScreen() {
         <View style={styles.message}>
           <Text style={styles.messageTitle}>Library scan needs a phone</Text>
           <Text style={styles.messageBody}>
-            Video library access is available on Android and iOS. This
+            Video library access needs the app on a phone. This
             preview cannot scan a library or play bundled sample media.
           </Text>
         </View>
