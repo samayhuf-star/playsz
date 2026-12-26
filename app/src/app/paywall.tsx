@@ -23,6 +23,21 @@ const PRICES_UNAVAILABLE_ANDROID =
   'Google Play has not returned live prices yet. The amounts below are the US list prices. Check your connection, then tap Retry. Nothing is charged until the store confirms a plan.';
 
 export default function PaywallScreen() {
+  if (Platform.OS === 'android') {
+    return <AndroidPaywallBypass />;
+  }
+  return <PaywallScreenInner />;
+}
+
+function AndroidPaywallBypass() {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace('/');
+  }, [router]);
+  return null;
+}
+
+function PaywallScreenInner() {
   const router = useRouter();
   const params = useLocalSearchParams<{ after?: string | string[] }>();
   const afterOnboarding = (Array.isArray(params.after) ? params.after[0] : params.after) === 'onboarding';

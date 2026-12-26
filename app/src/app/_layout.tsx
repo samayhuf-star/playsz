@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StyleSheet } from 'react-native';
 
 import { initOneSignal } from '@/lib/onesignal';
+import { initAds } from '@/lib/ads';
 import { IapProvider } from '@/providers/iap-provider';
 import { useColorSchemeName, useColors, useNavTheme } from '@/theme';
 
@@ -15,6 +16,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     initOneSignal();
+    void initAds();
   }, []);
 
   return (

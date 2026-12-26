@@ -522,7 +522,7 @@ export function IapProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<IapContextValue>(
     () => ({
-      isPro: entitlement.isPro,
+      isPro: Platform.OS === 'android' ? true : entitlement.isPro,
       entitlement,
       connected,
       storeReady: connected,

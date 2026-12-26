@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,13 +17,19 @@ const SLIDES = [
   },
   {
     key: 'offline',
-    title: 'No ads. Your files stay yours',
-    body: 'Nothing is uploaded. Playback works offline, and your videos stay in standard formats.',
+    title: Platform.OS === 'android' ? 'Offline. Your files stay yours' : 'No ads. Your files stay yours',
+    body:
+      Platform.OS === 'android'
+        ? 'Nothing is uploaded. Playback works offline, and your videos stay in standard formats.'
+        : 'Nothing is uploaded. Playback works offline, and your videos stay in standard formats.',
   },
   {
     key: 'private',
     title: 'A private folder, when you want one',
-    body: 'Lock copied videos with Face ID or your passcode. Free includes a capped folder. Pro lifts that cap and the export cap.',
+    body:
+      Platform.OS === 'android'
+        ? 'Lock copied videos with Face ID or your passcode. The private folder and exports are unlimited.'
+        : 'Lock copied videos with Face ID or your passcode. Free includes a capped folder. Pro lifts that cap and the export cap.',
   },
 ] as const;
 
@@ -41,7 +47,7 @@ export default function OnboardingScreen() {
     setLeaving(true);
     await completeOnboarding();
     const entitlement = await loadEntitlement();
-    if (entitlement.isPro) {
+    if (Platform.OS === 'android' || entitlement.isPro) {
       router.replace('/');
       return;
     }

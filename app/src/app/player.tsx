@@ -23,6 +23,7 @@ import { formatDuration } from '@/lib/format';
 import { forgetResolvedUri, isAssetInCloud, resolveAssetUri } from '@/lib/media-source';
 import { findPrivateItem, privateItemUri } from '@/lib/private-folder';
 import { usePrivateUnlocked } from '@/lib/private-lock';
+import { maybeShowInterstitial } from '@/lib/ads';
 import {
   getResumePosition,
   recordRecentPlayback,
@@ -70,6 +71,8 @@ function rateLabel(rate: number): string {
 }
 
 export default function PlayerScreen() {
+  // Android: leaving the player is a natural pause; the interstitial is capped (every 3rd exit, 2 min gap).
+  useEffect(() => () => { maybeShowInterstitial(); }, []);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();

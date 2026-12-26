@@ -17,6 +17,7 @@ import { requestPermissionsAsync } from 'expo-media-library';
 
 import type { ThemeColors } from '@/constants/colors';
 import { VideoThumb } from '@/components/video-thumb';
+import { BannerSlot, FREE_WITH_ADS } from '@/lib/ads';
 import { formatBytes, resumeFraction, sortItems, type SortField, type SortOrder } from '@/lib/format';
 import {
   consumeLibraryChanged,
@@ -316,13 +317,15 @@ export default function HomeScreen() {
             <Pressable style={styles.headerBtn} testID="library-settings-button" onPress={() => router.push('/settings')}>
               <Text style={styles.headerBtnLabel}>Settings</Text>
             </Pressable>
-            <Pressable style={styles.headerBtnAccent} testID="library-paywall-button" onPress={() => router.push('/paywall')}>
-              <Text style={styles.headerBtnAccentLabel}>{isPro ? 'Pro' : 'Unlock Pro'}</Text>
-            </Pressable>
+            {FREE_WITH_ADS ? null : (
+              <Pressable style={styles.headerBtnAccent} testID="library-paywall-button" onPress={() => router.push('/paywall')}>
+                <Text style={styles.headerBtnAccentLabel}>{isPro ? 'Pro' : 'Unlock Pro'}</Text>
+              </Pressable>
+            )}
           </View>
         </View>
         <Text style={styles.subtitle}>
-          No ads. Your files stay standard and yours.
+          {FREE_WITH_ADS ? 'Your files stay standard and yours.' : 'No ads. Your files stay standard and yours.'}
         </Text>
         {permission === 'granted' ? (
           <>
@@ -581,6 +584,7 @@ export default function HomeScreen() {
           )}
         />
       ) : null}
+      <BannerSlot />
     </SafeAreaView>
   );
 }

@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { ThemeColors } from '@/constants/colors';
 import { VideoThumb } from '@/components/video-thumb';
+import { BannerSlot, FREE_WITH_ADS } from '@/lib/ads';
 import { formatBytes } from '@/lib/format';
 import { unlockPrivateFolder, usePrivateUnlocked } from '@/lib/private-lock';
 import { getResumeFractions } from '@/lib/resume-position';
@@ -155,8 +156,9 @@ export default function PrivateFolderScreen() {
           <View style={styles.message}>
             <Text style={styles.messageTitle}>No private items yet</Text>
             <Text style={styles.messageBody}>
-              Use Settings to copy a video into app-private storage. The free
-              cap counts the real items in this folder.
+              {FREE_WITH_ADS
+                ? 'Use Settings to copy a video into app-private storage.'
+                : 'Use Settings to copy a video into app-private storage. The free cap counts the real items in this folder.'}
             </Text>
           </View>
         }
@@ -187,6 +189,7 @@ export default function PrivateFolderScreen() {
           </View>
         )}
       />
+      <BannerSlot />
     </SafeAreaView>
   );
 }

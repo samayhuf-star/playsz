@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
 import { PRODUCT_IDS, type ProductId } from '@/constants/products';
 
@@ -13,6 +14,10 @@ export type Entitlement = {
 const EMPTY: Entitlement = { isPro: false, productId: null, updatedAt: 0 };
 
 export async function loadEntitlement(): Promise<Entitlement> {
+  // Android is 100% free with ads: every Pro feature is unlocked and no paywall is shown.
+  if (Platform.OS === 'android') {
+    return { isPro: true, productId: null, updatedAt: 0 };
+  }
   const raw = await AsyncStorage.getItem(KEY);
   if (!raw) {
     return EMPTY;

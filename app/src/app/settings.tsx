@@ -11,6 +11,7 @@ import {
   FREE_EXPORTS_PER_DAY,
   FREE_PRIVATE_FOLDER_ITEMS,
 } from '@/constants/products';
+import { BannerSlot, FREE_WITH_ADS } from '@/lib/ads';
 import { PasswordModal } from '@/components/password-modal';
 import { VideoPickerModal } from '@/components/video-picker-modal';
 import { exportVideoAudio } from '@/lib/audio-export';
@@ -162,6 +163,7 @@ export default function SettingsScreen() {
         <View style={styles.backSpacer} />
       </View>
       <ScrollView contentContainerStyle={styles.content}>
+        {FREE_WITH_ADS ? null : (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Playsz Pro</Text>
           <Text style={styles.cardBody}>
@@ -175,9 +177,10 @@ export default function SettingsScreen() {
             </Text>
           </Pressable>
         </View>
+        )}
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Capped extras</Text>
+          <Text style={styles.cardTitle}>{FREE_WITH_ADS ? 'Extras' : 'Capped extras'}</Text>
           <Text style={styles.cardBody}>
             Video-to-M4A export: {isPro ? 'unlimited' : `${exports.used} of ${exports.cap} today`}.
             AAC audio is remuxed on the device to an .m4a file. Failed exports are not counted.
@@ -252,6 +255,7 @@ export default function SettingsScreen() {
 
         {note ? <Text style={styles.note}>{note}</Text> : null}
       </ScrollView>
+      <BannerSlot />
 
       <VideoPickerModal
         visible={picker != null}

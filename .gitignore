@@ -47,3 +47,5 @@ app/.kotlin/
 
 __pycache__/
 *.pyc
+app/modules/*/android/build/
+app/modules/*/android/.cxx/
